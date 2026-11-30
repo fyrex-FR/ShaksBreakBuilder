@@ -2,6 +2,7 @@
 import json
 import os
 import time
+from typing import Literal
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -10,7 +11,7 @@ import re
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from core.compute import SPOTS, TYPES, Engine
+from core.compute import NAME_FORMAT_DEFAULT, SPOTS, TYPES, Engine
 from core.export import build_spots, check, to_csv
 
 from . import auth
@@ -73,6 +74,25 @@ class Group(BaseModel):
     price: float | None = Field(default=None, ge=0, le=100000)
 
 
+class NameFormat(BaseModel):
+    team: Literal['full', 'short', 'none'] = NAME_FORMAT_DEFAULT['team']
+    rc: bool = NAME_FORMAT_DEFAULT['rc']
+    auto: bool = NAME_FORMAT_DEFAULT['auto']
+    auto_memo: bool = NAME_FORMAT_DEFAULT['auto_memo']
+    memo: bool = NAME_FORMAT_DEFAULT['memo']
+    case_hit: bool = NAME_FORMAT_DEFAULT['case_hit']
+    insert: bool = NAME_FORMAT_DEFAULT['insert']
+    base: bool = NAME_FORMAT_DEFAULT['base']
+    ballon: bool = NAME_FORMAT_DEFAULT['ballon']
+    cartes: bool = NAME_FORMAT_DEFAULT['cartes']
+    agg_label: bool = NAME_FORMAT_DEFAULT['agg_label']
+    agg_auto: bool = NAME_FORMAT_DEFAULT['agg_auto']
+    agg_case_hit: bool = NAME_FORMAT_DEFAULT['agg_case_hit']
+    agg_insert: bool = NAME_FORMAT_DEFAULT['agg_insert']
+    agg_cartes: bool = NAME_FORMAT_DEFAULT['agg_cartes']
+    agg_ballon: bool = NAME_FORMAT_DEFAULT['agg_ballon']
+
+
 class Doc(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     lines: list[Line] = Field(max_length=40)
@@ -84,6 +104,7 @@ class Doc(BaseModel):
     players: dict[str, PlayerOv] = {}
     teams: dict[str, TeamOv] = {}
     groups: dict[str, Group] = Field(default={}, max_length=60)
+    name_format: NameFormat = NameFormat()
 
     @field_validator('groups')
     @classmethod
@@ -207,6 +228,7 @@ def _project(pid: str):
     p = store().get(pid)
     if not p:
         raise HTTPException(404, 'projet introuvable')
+    p['doc'] = ENGINE.normalize(p['doc'])   # projets créés avant l'ajout des groupes / du format de nom
     return p
 
 

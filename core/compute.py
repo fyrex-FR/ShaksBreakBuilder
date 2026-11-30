@@ -14,6 +14,40 @@ SPOTS = ('joueur', 'equipe', 'exclu')
 DEFAULT_THRESHOLD = 12.0
 NEIGHBORS = 15
 NAME_MAX = 100
+
+# Contenu du nom d'un spot exporté (réglable dans l'onglet Export). Les valeurs par défaut donnent le nom historique.
+NAME_FORMAT_DEFAULT = {
+    'team': 'full',        # équipe dans le nom d'un spot joueur: 'full' (Dallas Mavericks) | 'short' (Mavericks) | 'none'
+    'rc': True,            # « RC » après le nom d'un rookie
+    'auto': True,          # 23xAuto
+    'auto_memo': True,     # 5xAutoRelic
+    'memo': True,          # xRelic
+    'case_hit': True,      # 14xCaseHit
+    'insert': True,        # 30xInsert
+    'base': True,          # « Base »
+    'ballon': True,        # Ballon / BallonDuo (spots équipe: « + Ballon équipe »)
+    'cartes': False,       # 82xCartes (total des cartes)
+    # spots équipe et groupes (les autos y sont additionnées, relics comprises)
+    'agg_label': True,     # « (équipe entière) » / « (reste de l'équipe) » dans un spot équipe
+    'agg_auto': True,      # 35xAuto
+    'agg_case_hit': True,  # 6xCaseHit
+    'agg_insert': False,   # 15xInsert
+    'agg_cartes': False,   # 94xCartes
+    'agg_ballon': True,    # « + Ballon équipe »
+}
+CITY_PREFIXES = ('Los Angeles', 'San Antonio', 'Golden State', 'New York', 'New Orleans', 'Oklahoma City', 'Portland')
+
+
+def short_team(team: str) -> str:
+    """« Dallas Mavericks » -> « Mavericks », « Portland Trail Blazers » -> « Trail Blazers »."""
+    for c in CITY_PREFIXES:
+        if team.startswith(c + ' '):
+            return team[len(c) + 1:]
+    return team.split(' ', 1)[1] if ' ' in team else team
+
+
+def name_format(doc: dict) -> dict:
+    return {**NAME_FORMAT_DEFAULT, **(doc.get('name_format') or {})}
 DESC_MAX = 600
 
 
@@ -52,7 +86,15 @@ class Engine:
             'players': {},          # clé -> {'spot': 'joueur'|'equipe'|'exclu', 'price': nombre}
             'teams': {},            # équipe -> {'price': nombre}
             'groups': {},           # id -> {'name': texte, 'price': nombre}: spots libres (joueurs de n'importe quelle équipe)
+            'name_format': dict(NAME_FORMAT_DEFAULT),
         }
+
+    def normalize(self, doc: dict) -> dict:
+        """Complète un document ancien avec les clés ajoutées depuis (groupes, format du nom)."""
+        base = self.default_doc(doc.get('name', ''))
+        out = {**{k: v for k, v in base.items() if k != 'lines'}, **doc}
+        out['name_format'] = name_format(doc)
+        return out
 
     # ----------------------------------------------------------------- statut des sets
     def _break_formats(self, lines):
@@ -129,6 +171,7 @@ class Engine:
 
         self._indicatif(rows)
         threshold = doc.get('threshold', DEFAULT_THRESHOLD)
+        fmt = name_format(doc)
         groups_doc = doc.get('groups', {})
         for r in rows:
             ov = doc['players'].get(r['key'], {})
@@ -147,10 +190,10 @@ class Engine:
                 spot = default  # groupe supprimé: retour au choix par défaut
             r['spot'] = spot
             r['price'] = ov.get('price')
-            r['spot_name'] = self.player_spot_name(r)
+            r['spot_name'] = self.player_spot_name(r, fmt)
 
-        teams = self._teams(doc, rows, formats, value)
-        groups = self._groups(doc, rows)
+        teams = self._teams(doc, rows, formats, value, fmt)
+        groups = self._groups(doc, rows, fmt)
         mode = doc.get('mode', 'pdd')
         spots_j = [r for r in rows if r['spot'] == 'joueur']
         spots_t = [t for t in teams if t['n_grouped'] > 0]
@@ -197,21 +240,49 @@ class Engine:
 
     # -------------------------------------------------------------------- noms
     @staticmethod
-    def player_spot_name(r):
+    def _content_parts(fmt, *, auto, auto_memo, memo, case_hit, insert, base, ballon, cartes):
         parts = []
-        if r['auto']: parts.append(f"{r['auto']}xAuto")
-        if r['auto_memo']: parts.append(f"{r['auto_memo']}xAutoRelic")
-        if r['memo']: parts.append(f"{r['memo']}xRelic")
-        if r['case_hit']: parts.append(f"{r['case_hit']}xCaseHit")
-        if r['insert']: parts.append(f"{r['insert']}xInsert")
-        if r['base']: parts.append('Base')
-        if r['ballon'] == 'nominatif': parts.append('Ballon')
-        elif r['ballon'] == 'duo': parts.append('BallonDuo')
-        rc = ' RC' if r['rookie'] else ''
-        return f"{r['name']}{rc} - {r['team']} - " + ' '.join(parts)
+        if fmt['auto'] and auto: parts.append(f"{auto}xAuto")
+        if fmt['auto_memo'] and auto_memo: parts.append(f"{auto_memo}xAutoRelic")
+        if fmt['memo'] and memo: parts.append(f"{memo}xRelic")
+        if fmt['case_hit'] and case_hit: parts.append(f"{case_hit}xCaseHit")
+        if fmt['insert'] and insert: parts.append(f"{insert}xInsert")
+        if fmt['base'] and base: parts.append('Base')
+        if fmt['cartes'] and cartes: parts.append(f"{cartes}xCartes")
+        if fmt['ballon'] and ballon == 'nominatif': parts.append('Ballon')
+        elif fmt['ballon'] and ballon == 'duo': parts.append('BallonDuo')
+        return parts
+
+    @staticmethod
+    def player_spot_name(r, fmt=None):
+        fmt = fmt or NAME_FORMAT_DEFAULT
+        parts = Engine._content_parts(fmt, auto=r['auto'], auto_memo=r['auto_memo'], memo=r['memo'], case_hit=r['case_hit'],
+                                      insert=r['insert'], base=r['base'], ballon=r['ballon'], cartes=r['cartes'])
+        segs = [r['name'] + (' RC' if fmt['rc'] and r['rookie'] else '')]
+        if fmt['team'] != 'none' and r['team']:
+            segs.append(short_team(r['team']) if fmt['team'] == 'short' else r['team'])
+        if parts:
+            segs.append(' '.join(parts))
+        return ' - '.join(segs)
+
+    @staticmethod
+    def _aggregate_name(head, fmt, members, ballon_team=False):
+        parts = []
+        autos = sum(r['auto'] + r['auto_memo'] for r in members)
+        case_hits = sum(r['case_hit'] for r in members)
+        inserts = sum(r['insert'] for r in members)
+        cartes = sum(r['cartes'] for r in members)
+        if fmt['agg_auto'] and autos: parts.append(f"{autos}xAuto")
+        if fmt['agg_case_hit'] and case_hits: parts.append(f"{case_hits}xCaseHit")
+        if fmt['agg_insert'] and inserts: parts.append(f"{inserts}xInsert")
+        if fmt['agg_cartes'] and cartes: parts.append(f"{cartes}xCartes")
+        name = head + (' - ' + ' '.join(parts) if parts else '')
+        if ballon_team and fmt['agg_ballon']:
+            name += ' + Ballon équipe'
+        return name
 
     # ------------------------------------------------------------------ équipes
-    def _teams(self, doc, rows, formats, value):
+    def _teams(self, doc, rows, formats, value, fmt):
         has_ball = 'underwraps' in formats
         out = []
         team_cards = Counter()
@@ -227,7 +298,9 @@ class Engine:
             lots = self.cat['team_lots'].get(team, []) if has_ball else []
             whole = len(grouped) > 0 and not any(r['spot'] == 'joueur' or r['spot'].startswith('groupe:') for r in members)
             label = 'équipe entière' if whole else "reste de l'équipe"
-            name = f"{team} ({label}) - {autos}xAuto" + (f" {case_hits}xCaseHit" if case_hits else '') + (' + Ballon équipe' if lots else '')
+            tname = short_team(team) if fmt['team'] == 'short' else team
+            head = f"{tname} ({label})" if fmt['agg_label'] else tname
+            name = self._aggregate_name(head, fmt, grouped, ballon_team=bool(lots))
             ref = self.shaks_spots.get(fold(team))
             out.append({
                 'team': team, 'whole': whole, 'n_players': len(members), 'n_individual': len(individual), 'n_grouped': len(grouped),
@@ -242,13 +315,13 @@ class Engine:
         return out
 
     # ------------------------------------------------------------------ groupes libres
-    def _groups(self, doc, rows):
+    def _groups(self, doc, rows, fmt):
         out = []
         for gid, g in (doc.get('groups') or {}).items():
             members = sorted((r for r in rows if r['spot'] == f'groupe:{gid}'), key=lambda q: -(q['indicatif'] or 0))
             autos = sum(r['auto'] + r['auto_memo'] for r in members)
             case_hits = sum(r['case_hit'] for r in members)
-            name = f"{g['name']} - {autos}xAuto" + (f" {case_hits}xCaseHit" if case_hits else '')
+            name = self._aggregate_name(g['name'], fmt, members)
             out.append({
                 'id': gid, 'name': g['name'], 'n': len(members), 'cartes': sum(r['cartes'] for r in members),
                 'autos': autos, 'case_hits': case_hits, 'indicatif': round(sum((r['indicatif'] or 0) for r in members), 1),

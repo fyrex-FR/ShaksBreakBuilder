@@ -1,3 +1,13 @@
+export interface NameFormat {
+  team: 'full' | 'short' | 'none'
+  rc: boolean; auto: boolean; auto_memo: boolean; memo: boolean; case_hit: boolean; insert: boolean; base: boolean; ballon: boolean; cartes: boolean
+  agg_label: boolean; agg_auto: boolean; agg_case_hit: boolean; agg_insert: boolean; agg_cartes: boolean; agg_ballon: boolean
+}
+export const NAME_FORMAT_DEFAULT: NameFormat = {
+  team: 'full', rc: true, auto: true, auto_memo: true, memo: true, case_hit: true, insert: true, base: true, ballon: true, cartes: false,
+  agg_label: true, agg_auto: true, agg_case_hit: true, agg_insert: false, agg_cartes: false, agg_ballon: true,
+}
+
 export type Spot = 'joueur' | 'equipe' | 'exclu' | `groupe:${string}`
 export type SpotEff = Spot | 'a_classer'
 
@@ -13,6 +23,7 @@ export interface Doc {
   players: Record<string, { spot?: Spot; price?: number }>
   teams: Record<string, { price?: number }>
   groups: Record<string, { name: string; price?: number }>
+  name_format: NameFormat
 }
 
 export interface Catalog {

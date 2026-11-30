@@ -84,3 +84,15 @@ def test_groups_validation(client):
     v = client.get(f'/api/projects/{pid}/view').json()
     assert v['groups'][0]['n'] == 1 and v['totals']['spots_groupes'] == 1
     assert client.put(f'/api/projects/{pid}', json=dict(doc, groups={'X!': {'name': 'a'}})).status_code == 422
+
+
+def test_name_format_api_and_csv(client):
+    pid = client.post('/api/projects', json={'name': 'nf'}).json()['id']
+    doc = client.get(f'/api/projects/{pid}').json()['doc']
+    assert doc['name_format']['rc'] is True
+    assert client.put(f'/api/projects/{pid}', json=dict(doc, name_format=dict(doc['name_format'], team='abc'))).status_code == 422
+    nf = dict(doc['name_format'], team='short', rc=False, insert=False)
+    assert client.put(f'/api/projects/{pid}', json=dict(doc, name_format=nf)).status_code == 200
+    lines = client.get(f'/api/projects/{pid}/export.csv').text.splitlines()
+    flagg = next(l for l in lines if l.startswith('Cooper Flagg'))
+    assert flagg.startswith('Cooper Flagg - Mavericks - ') and 'xInsert' not in flagg and ' RC' not in flagg

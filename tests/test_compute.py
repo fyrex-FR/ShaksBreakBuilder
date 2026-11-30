@@ -243,3 +243,37 @@ def test_rookie_flag_comes_from_checklist_rookie_table():
     assert p['ryannembhard']['rookie'] and p['caleblove']['rookie']
     # draft 2025 complété dans la table (picks 6 et 9 notamment)
     assert p['collinmurrayboyles']['rookie'] and p['trejohnsoniii']['rookie']
+
+
+def test_name_format_default_is_historical_name(eng):
+    v = eng.view(eng.default_doc())
+    assert row(v, 'Cooper Flagg')['spot_name'] == 'Cooper Flagg RC - Dallas Mavericks - 23xAuto 5xAutoRelic 14xCaseHit 30xInsert Base Ballon'
+    t = next(t for t in v['teams'] if t['team'] == 'Atlanta Hawks')
+    assert t['spot_name'].startswith("Atlanta Hawks (reste de l'équipe) - ") and 'xInsert' not in t['spot_name'] and 'xCartes' not in t['spot_name']
+
+
+def test_name_format_choices(eng):
+    d = eng.default_doc()
+    d['name_format'].update(team='short', rc=False, auto_memo=False, insert=False, base=False, ballon=False, cartes=True,
+                            agg_label=False, agg_insert=True, agg_ballon=False)
+    v = eng.view(d)
+    assert row(v, 'Cooper Flagg')['spot_name'] == 'Cooper Flagg - Mavericks - 23xAuto 14xCaseHit 82xCartes'
+    t = next(t for t in v['teams'] if t['team'] == 'Atlanta Hawks')
+    assert t['spot_name'].startswith('Hawks - ') and 'xInsert' in t['spot_name'] and 'Ballon' not in t['spot_name']
+    d['name_format'].update(team='none')
+    assert row(eng.view(d), 'Cooper Flagg')['spot_name'] == 'Cooper Flagg - 23xAuto 14xCaseHit 82xCartes'
+
+
+def test_short_team_names():
+    from core.compute import short_team
+    assert [short_team(t) for t in ('Dallas Mavericks', 'Portland Trail Blazers', 'Philadelphia 76ers', 'Los Angeles Lakers', 'Golden State Warriors', 'Oklahoma City Thunder')] == \
+        ['Mavericks', 'Trail Blazers', '76ers', 'Lakers', 'Warriors', 'Thunder']
+    assert all(short_team(t) != t for t in CAT['teams'])
+
+
+def test_normalize_old_doc(eng):
+    old = eng.default_doc()
+    for k in ('groups', 'name_format'):
+        old.pop(k)
+    n = eng.normalize(old)
+    assert n['groups'] == {} and n['name_format']['team'] == 'full'

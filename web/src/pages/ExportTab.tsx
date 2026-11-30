@@ -1,8 +1,67 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, type ExportSpot, type Issue } from '../api'
+import { api, NAME_FORMAT_DEFAULT, type ExportSpot, type Issue, type NameFormat } from '../api'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1 } from '../lib'
-import { Badge, Section } from '../ui'
+import { Badge, Button, Section, Select } from '../ui'
+
+type BoolKey = { [K in keyof NameFormat]: NameFormat[K] extends boolean ? K : never }[keyof NameFormat]
+
+function Check({ k, label, hint }: { k: BoolKey; label: string; hint?: string }) {
+  const { doc, update } = useCtx()
+  const fmt = { ...NAME_FORMAT_DEFAULT, ...doc.name_format }
+  return (
+    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px]" title={hint}>
+      <input type="checkbox" checked={fmt[k]} onChange={e => update(d => { d.name_format = { ...NAME_FORMAT_DEFAULT, ...d.name_format, [k]: e.target.checked } })} className="h-4 w-4 accent-[var(--color-accent)]" />
+      {label}
+    </label>
+  )
+}
+
+function NameFormatSection({ spots }: { spots: ExportSpot[] }) {
+  const { doc, update } = useCtx()
+  const fmt = { ...NAME_FORMAT_DEFAULT, ...doc.name_format }
+  const changed = (Object.keys(NAME_FORMAT_DEFAULT) as (keyof NameFormat)[]).some(k => fmt[k] !== NAME_FORMAT_DEFAULT[k])
+  const example = (kind: ExportSpot['kind']) => spots.filter(s => s.kind === kind).slice(-1)[0]
+  return (
+    <Section title="Contenu du nom du spot" hint="Coche ce qui apparaît dans le nom de chaque spot. Le nom est limité à 100 caractères par Whatnot: moins d'infos, c'est moins de noms tronqués."
+      right={changed ? <Button variant="quiet" onClick={() => update(d => { d.name_format = { ...NAME_FORMAT_DEFAULT } })}>Valeurs par défaut</Button> : undefined}>
+      <div className="grid gap-x-10 gap-y-5 md:grid-cols-3">
+        <div>
+          <h3 className="display mb-1 text-lg font-semibold">Spot joueur</h3>
+          <Check k="rc" label="RC (rookie)" />
+          <Check k="auto" label="Autos (23xAuto)" />
+          <Check k="auto_memo" label="Autos relics (5xAutoRelic)" />
+          <Check k="memo" label="Relics (xRelic)" />
+          <Check k="case_hit" label="Case hits (14xCaseHit)" />
+          <Check k="insert" label="Inserts (30xInsert)" />
+          <Check k="base" label="Base" />
+          <Check k="ballon" label="Ballon (nominatif ou duo)" />
+          <Check k="cartes" label="Nombre total de cartes (82xCartes)" />
+        </div>
+        <div>
+          <h3 className="display mb-1 text-lg font-semibold">Spot équipe et groupe</h3>
+          <Check k="agg_label" label="« (équipe entière) » / « (reste de l'équipe) »" />
+          <Check k="agg_auto" label="Autos additionnés (35xAuto)" />
+          <Check k="agg_case_hit" label="Case hits (6xCaseHit)" />
+          <Check k="agg_insert" label="Inserts" />
+          <Check k="agg_cartes" label="Nombre total de cartes" />
+          <Check k="agg_ballon" label="« + Ballon équipe »" />
+        </div>
+        <div>
+          <h3 className="display mb-1 text-lg font-semibold">Nom de l'équipe</h3>
+          <Select label="Nom de l'équipe" value={fmt.team} className="w-56"
+            options={[{ value: 'full', label: 'Complet (Dallas Mavericks)' }, { value: 'short', label: 'Court (Mavericks)' }, { value: 'none', label: 'Pas d\'équipe dans le spot joueur' }]}
+            onChange={v => update(d => { d.name_format = { ...NAME_FORMAT_DEFAULT, ...d.name_format, team: v } })} />
+          <p className="mt-1 text-xs text-ink-soft">Sans équipe, deux joueurs homonymes auraient le même nom: l'export te le signalera.</p>
+        </div>
+      </div>
+      <div className="mt-5 rounded border border-line bg-bg p-3 text-[13px]" aria-label="Exemples de noms">
+        <p className="mb-1 text-xs text-ink-soft">Ce que ça donne</p>
+        {(['joueur', 'equipe', 'groupe'] as const).map(k => { const s = example(k); return s && <p key={k} className="py-0.5"><Badge>{k === 'joueur' ? 'joueur' : k === 'equipe' ? 'équipe' : 'groupe'}</Badge> {s.name}</p> })}
+      </div>
+    </Section>
+  )
+}
 
 export default function ExportTab() {
   const { id, rev, doc, view } = useCtx()
@@ -40,6 +99,8 @@ export default function ExportTab() {
           </p>
         )}
       </Section>
+
+      <NameFormatSection spots={spots} />
 
       <Section title="Aperçu" hint="Ce qui sera collé dans Whatnot, dans cet ordre.">
         <div className="max-h-[60vh] overflow-auto">
