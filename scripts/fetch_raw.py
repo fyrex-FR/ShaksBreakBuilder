@@ -32,3 +32,7 @@ for pid, (label, _short, checklist, has_odds) in PRODUCTS.items():
         (RAW / f'{pid}_odds.json').write_text(json.dumps(call(f'/odds/nba/{checklist}')))
         (RAW / f'{pid}_map.json').write_text(json.dumps(call('/odds/mapping/detect', body)))
     print('ok', label)
+
+# classes de rookies par saison (table de l'app checklist, GET /api/rookies/nba)
+(RAW / 'rookies.json').write_text(json.dumps(call('/rookies/nba')))
+print('ok rookies')

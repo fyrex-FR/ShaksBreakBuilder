@@ -12,9 +12,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core.names import SURNAME_ONLY, fold, player_key, split_players  # noqa: E402
+from core.names import SURNAME_ONLY, fold, loose_key, player_key, split_players  # noqa: E402
 
 RAW = ROOT / 'data' / 'raw'
+SEASON = '2025-26'
 
 # id interne -> (libellé, sigle, id checklist CardVaults, a des cotes)
 PRODUCTS = {
@@ -173,7 +174,8 @@ def main():
                 pl = players.setdefault(k, {'name': collections.Counter(), 'teams': {}, 'rookie': False})
                 pl['name'][nm] += 1
                 pl['teams'].setdefault(p, collections.Counter())[c['Team']] += 1
-                # RC seulement via une carte à un seul joueur: « Hoops Rookie/Veteran Duals » mélange un rookie et un vétéran
+                # repli si le joueur n'est pas dans la table des rookies: carte RC à un seul joueur
+                # (« Hoops Rookie/Veteran Duals » mélange un rookie et un vétéran)
                 if len(parts) == 1 and ('RC' in c['Box Type'] or 'Rookie' in c['Box Type']):
                     pl['rookie'] = True
                 cards.append([k, p, c['Box Type'], 1 if len(parts) > 1 else 0])
@@ -207,6 +209,21 @@ def main():
                 team_lots[team].append(raw)
     for k, b in ball.items():
         players.setdefault(k, {'name': collections.Counter({b['name'] or k: 1}), 'teams': {}, 'rookie': False})
+
+    # RC: classe de rookies de la saison d'après la table de l'app checklist; le repli Topps ne sert que pour les joueurs absents de la table
+    season_year = int(SEASON[:4])
+    rookie_years = collections.defaultdict(set)
+    for r in load('rookies')['rookies']:
+        rookie_years[loose_key(player_key(r['player_name']))].add(r['year_start'])
+    rookie_src = collections.Counter()
+    for k, pl in players.items():
+        years = rookie_years.get(loose_key(k))
+        if years:
+            pl['rookie'] = season_year in years
+            rookie_src['table'] += 1
+        elif pl['rookie']:
+            rookie_src['repli Topps'] += 1
+    print('RC:', dict(rookie_src), '| total', sum(pl['rookie'] for pl in players.values()))
 
     out_players = {}
     for k, pl in players.items():
@@ -244,7 +261,7 @@ def main():
     teams = sorted({p['team'] for p in out_players.values() if p['team']} | set(team_lots))
     catalog = {
         'version': 1,
-        'season': '2025-26',
+        'season': SEASON,
         'products': {p: {'label': v[0], 'short': v[1], 'checklist': v[2], 'has_odds': v[3], 'formats': formats[p]} for p, v in PRODUCTS.items()},
         'sets': sets,
         'players': out_players,

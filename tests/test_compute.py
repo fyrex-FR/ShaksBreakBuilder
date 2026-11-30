@@ -232,9 +232,14 @@ def test_stadium_format_changes_counts(eng):
     assert mega == 82 and club != mega
 
 
-def test_rookie_flag_ignores_rookie_veteran_duals():
-    """Régression: Castle (draft 2024) était RC à cause d'un dual rookie/vétéran avec Dylan Harper."""
+def test_rookie_flag_comes_from_checklist_rookie_table():
+    """RC = classe de draft 2025 de la table de l'app checklist. Castle (2024) n'est pas RC malgré son dual Hoops rookie/vétéran."""
     p = CAT['players']
-    assert p['dylanharper']['rookie'] and p['cooperflagg']['rookie']
-    for k in ('stephoncastle', 'brandonmiller', 'dirknowitzki', 'rudygobert', 'gradeydick'):
+    for k in ('cooperflagg', 'dylanharper', 'vjedgecombe', 'roccozikarsky'):
+        assert p[k]['rookie'], k
+    for k in ('stephoncastle', 'brandonmiller', 'dirknowitzki', 'rudygobert', 'gradeydick', 'jaylenwilliams'):
         assert not p[k]['rookie'], k
+    # non drafté (donc absents de la table) mais cartes RC à un seul joueur: conservés par le repli
+    assert p['ryannembhard']['rookie'] and p['caleblove']['rookie']
+    # draft 2025 complété dans la table (picks 6 et 9 notamment)
+    assert p['collinmurrayboyles']['rookie'] and p['trejohnsoniii']['rookie']
