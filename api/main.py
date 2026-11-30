@@ -171,6 +171,8 @@ class Prefill(BaseModel):
     coef: float = Field(default=1.0, gt=0, le=20)
     step: float = Field(default=1.0, gt=0, le=1000)
     only_missing: bool = True
+    scope: Literal['tout', 'joueurs', 'equipes'] = 'tout'
+    basis: Literal['indicatif', 'shaks'] = 'indicatif'
 
 
 class Login(BaseModel):
@@ -289,7 +291,7 @@ def player_detail(pid: str, key: str):
 @app.post('/api/projects/{pid}/prefill', dependencies=[Depends(require_auth)])
 def prefill(pid: str, body: Prefill):
     p = _project(pid)
-    new = ENGINE.prefill(p['doc'], coef=body.coef, step=body.step, only_missing=body.only_missing)
+    new = ENGINE.prefill(p['doc'], coef=body.coef, step=body.step, only_missing=body.only_missing, scope=body.scope, basis=body.basis)
     store().save(pid, new)
     return {'ok': True}
 

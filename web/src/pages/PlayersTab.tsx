@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useMemo, useState } from 'react'
-import { api, post, type PlayerDetail, type PlayerRow } from '../api'
+import { api, type PlayerDetail, type PlayerRow } from '../api'
 import { applySpot, newGroupId } from '../assign'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1, int, norm } from '../lib'
+import PrefillBar from '../PrefillBar'
 import { Badge, Button, NumInput, Select } from '../ui'
 
 type SortKey = 'indicatif' | 'name' | 'team' | 'cartes' | 'auto' | 'spot'
@@ -65,7 +66,7 @@ function Detail({ r }: { r: PlayerRow }) {
 }
 
 export default function PlayersTab() {
-  const { id, doc, view, update, flush, reload } = useCtx()
+  const { doc, view, update } = useCtx()
   const [q, setQ] = useState('')
   const [team, setTeam] = useState('')
   const [spotF, setSpotF] = useState('')
@@ -74,10 +75,6 @@ export default function PlayersTab() {
   const [fiab, setFiab] = useState('')
   const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: 'indicatif', dir: -1 })
   const [open, setOpen] = useState<string | null>(null)
-  const [coef, setCoef] = useState<number | null>(1)
-  const [step, setStep] = useState('5')
-  const [onlyMissing, setOnlyMissing] = useState(true)
-  const [busy, setBusy] = useState(false)
   const [limit, setLimit] = useState(150)
 
   const players = view!.players
@@ -132,26 +129,9 @@ export default function PlayersTab() {
     setNewGroup(null)
   }
 
-  const prefill = async () => {
-    setBusy(true)
-    try {
-      await flush()
-      await post(`/projects/${id}/prefill`, { coef: coef ?? 1, step: Number(step), only_missing: onlyMissing })
-      await reload()
-    } finally { setBusy(false) }
-  }
-
   return (
     <div className="grid gap-4">
-      {fixe && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-fixed/30 bg-fixed-fill px-4 py-3 text-[13px]">
-          <span className="font-bold text-fixed">Prix fixes</span>
-          <span className="flex items-center gap-1.5">Pré-remplir avec le prix indicatif × <NumInput label="Coefficient" value={coef} width="w-16" onCommit={setCoef} /></span>
-          <span className="flex items-center gap-1.5">arrondi à <Select label="Arrondi" value={step} className="w-20" options={[{ value: '1', label: '1 €' }, { value: '5', label: '5 €' }, { value: '10', label: '10 €' }]} onChange={setStep} /></span>
-          <label className="flex items-center gap-1.5"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} className="h-4 w-4 accent-[var(--color-fixed)]" /> garder mes prix déjà saisis</label>
-          <Button variant="primary" onClick={() => { void prefill() }} disabled={busy}>{busy ? 'Calcul…' : 'Pré-remplir'}</Button>
-        </div>
-      )}
+      {fixe && <PrefillBar scope="joueurs" />}
 
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" aria-label="Chercher un joueur" placeholder="Chercher un joueur" value={q} onChange={e => setQ(e.target.value)}

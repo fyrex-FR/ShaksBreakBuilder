@@ -369,8 +369,13 @@ class Engine:
         return {'key': key, 'name': self.cat['players'][key]['name'], 'cards': out_cards, 'sales': sales}
 
     # ------------------------------------------------------------ pré-remplissage
-    def prefill(self, doc, coef=1.0, step=1.0, only_missing=True):
-        """Prix fixes = prix indicatif × coef arrondi au pas; ne touche que les spots actifs."""
+    def prefill(self, doc, coef=1.0, step=1.0, only_missing=True, scope='tout', basis='indicatif'):
+        """Prix fixes = prix de base × coef arrondi au pas; ne touche que les spots actifs.
+
+        scope: 'joueurs' | 'equipes' (spots équipe + groupes) | 'tout'.
+        basis (équipes): 'indicatif' = somme des prix indicatifs des joueurs regroupés; 'shaks' = repère Shaks d'une équipe ENTIÈRE
+        ramené à ton break (repli sur l'indicatif quand l'équipe n'est pas entière ou sans repère).
+        """
         view = self.view(doc)
         new = copy.deepcopy(doc)
 
@@ -378,13 +383,16 @@ class Engine:
             v = round((x or 0) * coef / step) * step
             return max(step, round(v, 2))
 
-        for r in view['players']:
-            if r['spot'] == 'joueur' and (not only_missing or not r['price']):
-                new['players'].setdefault(r['key'], {})['price'] = snap(r['indicatif'])
-        for t in view['teams']:
-            if t['n_grouped'] > 0 and (not only_missing or not t['price']):
-                new['teams'].setdefault(t['team'], {})['price'] = snap(t['indicatif'])
-        for g in view['groups']:
-            if g['n'] > 0 and (not only_missing or not g['price']):
-                new['groups'][g['id']]['price'] = snap(g['indicatif'])
+        if scope in ('joueurs', 'tout'):
+            for r in view['players']:
+                if r['spot'] == 'joueur' and (not only_missing or not r['price']):
+                    new['players'].setdefault(r['key'], {})['price'] = snap(r['indicatif'])
+        if scope in ('equipes', 'tout'):
+            for t in view['teams']:
+                if t['n_grouped'] > 0 and (not only_missing or not t['price']):
+                    base = t['shaks_ref']['normalise'] if basis == 'shaks' and t['whole'] and t['shaks_ref'] else t['indicatif']
+                    new['teams'].setdefault(t['team'], {})['price'] = snap(base)
+            for g in view['groups']:
+                if g['n'] > 0 and (not only_missing or not g['price']):
+                    new['groups'][g['id']]['price'] = snap(g['indicatif'])
         return new

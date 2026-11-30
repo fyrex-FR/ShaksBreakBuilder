@@ -96,3 +96,13 @@ def test_name_format_api_and_csv(client):
     lines = client.get(f'/api/projects/{pid}/export.csv').text.splitlines()
     flagg = next(l for l in lines if l.startswith('Cooper Flagg'))
     assert flagg.startswith('Cooper Flagg - Mavericks - ') and 'xInsert' not in flagg and ' RC' not in flagg
+
+
+def test_prefill_scope_api(client):
+    pid = client.post('/api/projects', json={'name': 'pf'}).json()['id']
+    doc = client.get(f'/api/projects/{pid}').json()['doc']
+    assert client.put(f'/api/projects/{pid}', json=dict(doc, mode='fixe')).status_code == 200
+    assert client.post(f'/api/projects/{pid}/prefill', json={'scope': 'equipes', 'step': 5}).status_code == 200
+    d = client.get(f'/api/projects/{pid}').json()['doc']
+    assert len(d['teams']) == 30 and not d['players']
+    assert client.post(f'/api/projects/{pid}/prefill', json={'scope': 'nimporte'}).status_code == 422

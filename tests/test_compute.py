@@ -295,3 +295,30 @@ def test_normalize_old_doc(eng):
         old.pop(k)
     n = eng.normalize(old)
     assert n['groups'] == {} and n['name_format']['team'] == 'full'
+
+
+def test_prefill_scopes_and_shaks_basis(eng):
+    d = eng.default_doc()
+    d['mode'] = 'fixe'
+    only_t = eng.prefill(d, coef=1.0, step=5, scope='equipes')
+    assert not only_t['players'] and len(only_t['teams']) == 30
+    assert all(t['price'] % 5 == 0 and t['price'] >= 5 for t in only_t['teams'].values())
+    only_p = eng.prefill(d, scope='joueurs')
+    assert only_p['players'] and not only_p['teams']
+    # équipe entière + repère Shaks: le prix part du repère ramené au break
+    w = eng.default_doc()
+    for p in eng.view(w)['players']:
+        if p['team'] == 'Boston Celtics':
+            w['players'][p['key']] = {'spot': 'equipe'}
+    ref = next(t for t in eng.view(w)['teams'] if t['team'] == 'Boston Celtics')
+    assert ref['whole'] and ref['shaks_ref']
+    sh = eng.prefill(w, step=1, scope='equipes', basis='shaks')['teams']['Boston Celtics']['price']
+    assert sh == max(1, round(ref['shaks_ref']['normalise']))
+    # équipe pas entière: repli sur l'indicatif
+    mix = eng.prefill(eng.default_doc(), step=1, scope='equipes', basis='shaks')['teams']['Dallas Mavericks']['price']
+    t = next(t for t in eng.view(eng.default_doc())['teams'] if t['team'] == 'Dallas Mavericks')
+    assert not t['whole'] and mix == max(1, round(t['indicatif']))
+    # ne touche pas aux prix déjà saisis
+    d['teams']['Boston Celtics'] = {'price': 123}
+    assert eng.prefill(d, scope='equipes')['teams']['Boston Celtics']['price'] == 123
+    assert eng.prefill(d, scope='equipes', only_missing=False)['teams']['Boston Celtics']['price'] != 123

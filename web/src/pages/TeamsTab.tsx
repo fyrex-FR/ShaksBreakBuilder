@@ -3,6 +3,7 @@ import type { PlayerRow, TeamRow } from '../api'
 import { applySpot, newGroupId, removeGroup } from '../assign'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1 } from '../lib'
+import PrefillBar from '../PrefillBar'
 import { Badge, Button, NumInput, Section } from '../ui'
 
 export default function TeamsTab() {
@@ -33,6 +34,10 @@ export default function TeamsTab() {
           <Button onClick={() => askAll('defaut', `Revenir au mix automatique (joueur si prix indicatif ≥ ${eur0(doc.threshold)}, sinon équipe) ? Tes choix de spot actuels seront remplacés.`)}>Mix selon le seuil</Button>
         </div>
       </Section>
+
+      {fixe
+        ? <PrefillBar scope="equipes" onClear={() => { if (confirm('Effacer tous les prix fixes des spots équipe et des groupes ?')) update(d => { d.teams = {}; Object.values(d.groups).forEach(g => { delete g.price }) }) }} />
+        : <p className="rounded-lg border border-line bg-surface px-4 py-3 text-[13px] text-ink-soft">Pour fixer les prix des équipes et des groupes, passe en « Prix fixe » dans l'onglet Break.</p>}
 
       <p className="max-w-prose text-[13px] text-ink-soft">
         « Équipe entière » = aucun joueur de l'équipe n'a son propre spot. « Reste de l'équipe » = certains joueurs en sont sortis. Le repère Shaks est le prix d'un spot équipe <em>entier</em> (stars comprises) à son demi-case Stadium, ramené à ton break: il ne se compare qu'à une équipe entière.
