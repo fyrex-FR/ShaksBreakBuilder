@@ -13,7 +13,7 @@ import TeamsTab from './TeamsTab'
 const TABS = [
   { id: 'break', label: 'Break' },
   { id: 'joueurs', label: 'Joueurs' },
-  { id: 'equipes', label: 'Équipes' },
+  { id: 'equipes', label: 'Équipes et groupes' },
   { id: 'export', label: 'Export' },
 ] as const
 
@@ -44,7 +44,7 @@ function Gauge({ view }: { view: View }) {
           <dt className="text-xs text-ink-soft">Spots</dt>
           <dd className="display num text-3xl font-semibold leading-8">
             {view.totals.spots}
-            <span className="ml-1.5 text-sm font-medium text-ink-soft">{view.totals.spots_joueurs} joueurs · {view.totals.spots_equipes} équipes</span>
+            <span className="ml-1.5 text-sm font-medium text-ink-soft">{view.totals.spots_joueurs} joueurs · {view.totals.spots_equipes} équipes{view.totals.spots_groupes > 0 && ` · ${view.totals.spots_groupes} groupe${view.totals.spots_groupes > 1 ? 's' : ''}`}</span>
           </dd>
         </div>
         {fixed && view.totals.sans_prix > 0 && (

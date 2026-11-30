@@ -51,6 +51,7 @@ class Engine:
             'set_types': {},        # "produit|set" -> type
             'players': {},          # clé -> {'spot': 'joueur'|'equipe'|'exclu', 'price': nombre}
             'teams': {},            # équipe -> {'price': nombre}
+            'groups': {},           # id -> {'name': texte, 'price': nombre}: spots libres (joueurs de n'importe quelle équipe)
         }
 
     # ----------------------------------------------------------------- statut des sets
@@ -137,6 +138,7 @@ class Engine:
 
         self._indicatif(rows)
         threshold = doc.get('threshold', DEFAULT_THRESHOLD)
+        groups_doc = doc.get('groups', {})
         for r in rows:
             ov = doc['players'].get(r['key'], {})
             has_content = r['cartes'] + r['nc_total'] + r['sans_cote'] > 0 or r['ballon']
@@ -149,16 +151,21 @@ class Engine:
             else:
                 default = 'equipe'
             r['spot_default'] = default
-            r['spot'] = ov.get('spot') or default
+            spot = ov.get('spot') or default
+            if spot.startswith('groupe:') and spot[7:] not in groups_doc:
+                spot = default  # groupe supprimé: retour au choix par défaut
+            r['spot'] = spot
             r['price'] = ov.get('price')
             r['spot_name'] = self.player_spot_name(r)
 
         teams = self._teams(doc, rows, formats, value)
+        groups = self._groups(doc, rows)
         mode = doc.get('mode', 'pdd')
         spots_j = [r for r in rows if r['spot'] == 'joueur']
         spots_t = [t for t in teams if t['n_grouped'] > 0]
-        fixed_total = sum((r['price'] or 0) for r in spots_j) + sum((t['price'] or 0) for t in spots_t)
-        indic_total = sum((r['indicatif'] or 0) for r in rows if r['spot'] in ('joueur', 'equipe'))
+        spots_g = [g for g in groups if g['n'] > 0]
+        fixed_total = sum((r['price'] or 0) for r in spots_j) + sum((t['price'] or 0) for t in spots_t) + sum((g['price'] or 0) for g in spots_g)
+        indic_total = sum((r['indicatif'] or 0) for r in rows if r['spot'] in ('joueur', 'equipe') or r['spot'].startswith('groupe:'))
         return {
             'name': doc.get('name', ''),
             'break_value': round(value, 2),
@@ -168,11 +175,13 @@ class Engine:
                          'base': s['base'], 'n': s['n'], 'included': s['id'] in included} for s in self.sales_doc['sources']],
             'players': rows,
             'teams': teams,
+            'groups': groups,
             'totals': {
-                'spots_joueurs': len(spots_j), 'spots_equipes': len(spots_t), 'spots': len(spots_j) + len(spots_t),
+                'spots_joueurs': len(spots_j), 'spots_equipes': len(spots_t), 'spots_groupes': len(spots_g),
+                'spots': len(spots_j) + len(spots_t) + len(spots_g),
                 'indicatif_total': round(indic_total, 1), 'ratio_indicatif': round(indic_total / value, 2),
                 'fixed_total': round(fixed_total, 1), 'ratio_fixe': round(fixed_total / value, 2),
-                'sans_prix': sum(1 for r in spots_j if not r['price']) + sum(1 for t in spots_t if not t['price']),
+                'sans_prix': sum(1 for r in spots_j if not r['price']) + sum(1 for t in spots_t if not t['price']) + sum(1 for g in spots_g if not g['price']),
                 'a_classer': sum(1 for r in rows if r['spot'] == 'a_classer'),
             },
         }
@@ -225,10 +234,12 @@ class Engine:
             autos = sum(r['auto'] + r['auto_memo'] for r in grouped)
             case_hits = sum(r['case_hit'] for r in grouped)
             lots = self.cat['team_lots'].get(team, []) if has_ball else []
-            name = f"{team} (reste de l'équipe) - {autos}xAuto" + (f" {case_hits}xCaseHit" if case_hits else '') + (' + Ballon équipe' if lots else '')
+            whole = len(grouped) > 0 and not any(r['spot'] == 'joueur' or r['spot'].startswith('groupe:') for r in members)
+            label = 'équipe entière' if whole else "reste de l'équipe"
+            name = f"{team} ({label}) - {autos}xAuto" + (f" {case_hits}xCaseHit" if case_hits else '') + (' + Ballon équipe' if lots else '')
             ref = self.shaks_spots.get(fold(team))
             out.append({
-                'team': team, 'n_players': len(members), 'n_individual': len(individual), 'n_grouped': len(grouped),
+                'team': team, 'whole': whole, 'n_players': len(members), 'n_individual': len(individual), 'n_grouped': len(grouped),
                 'cartes': sum(r['cartes'] for r in grouped), 'autos': autos, 'case_hits': case_hits,
                 'indicatif': round(sum((r['indicatif'] or 0) for r in grouped), 1),
                 'team_cards': team_cards.get(team, 0), 'lots_ballon': lots,
@@ -236,6 +247,24 @@ class Engine:
                 'price': (doc['teams'].get(team) or {}).get('price'),
                 'spot_name': name,
                 'description': 'Joueurs: ' + ', '.join(r['name'] for r in sorted(grouped, key=lambda q: -(q['indicatif'] or 0))),
+            })
+        return out
+
+    # ------------------------------------------------------------------ groupes libres
+    def _groups(self, doc, rows):
+        out = []
+        for gid, g in (doc.get('groups') or {}).items():
+            members = sorted((r for r in rows if r['spot'] == f'groupe:{gid}'), key=lambda q: -(q['indicatif'] or 0))
+            autos = sum(r['auto'] + r['auto_memo'] for r in members)
+            case_hits = sum(r['case_hit'] for r in members)
+            name = f"{g['name']} - {autos}xAuto" + (f" {case_hits}xCaseHit" if case_hits else '')
+            out.append({
+                'id': gid, 'name': g['name'], 'n': len(members), 'cartes': sum(r['cartes'] for r in members),
+                'autos': autos, 'case_hits': case_hits, 'indicatif': round(sum((r['indicatif'] or 0) for r in members), 1),
+                'teams': sorted({r['team'] for r in members if r['team']}),
+                'price': g.get('price'), 'spot_name': name,
+                'description': 'Joueurs: ' + ', '.join(r['name'] for r in members),
+                'members': [r['key'] for r in members],
             })
         return out
 
@@ -274,4 +303,7 @@ class Engine:
         for t in view['teams']:
             if t['n_grouped'] > 0 and (not only_missing or not t['price']):
                 new['teams'].setdefault(t['team'], {})['price'] = snap(t['indicatif'])
+        for g in view['groups']:
+            if g['n'] > 0 and (not only_missing or not g['price']):
+                new['groups'][g['id']]['price'] = snap(g['indicatif'])
         return new

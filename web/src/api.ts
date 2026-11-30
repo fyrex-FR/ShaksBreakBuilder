@@ -1,4 +1,4 @@
-export type Spot = 'joueur' | 'equipe' | 'exclu'
+export type Spot = 'joueur' | 'equipe' | 'exclu' | `groupe:${string}`
 export type SpotEff = Spot | 'a_classer'
 
 export interface Line { product: string; format: string; qty: number; unit_price: number }
@@ -12,6 +12,7 @@ export interface Doc {
   set_types: Record<string, string>
   players: Record<string, { spot?: Spot; price?: number }>
   teams: Record<string, { price?: number }>
+  groups: Record<string, { name: string; price?: number }>
 }
 
 export interface Catalog {
@@ -34,24 +35,28 @@ export interface PlayerRow {
   spot: SpotEff; spot_default: SpotEff; price: number | null; spot_name: string
 }
 export interface TeamRow {
-  team: string; n_players: number; n_individual: number; n_grouped: number; cartes: number; autos: number; case_hits: number
+  team: string; whole: boolean; n_players: number; n_individual: number; n_grouped: number; cartes: number; autos: number; case_hits: number
   indicatif: number; team_cards: number; lots_ballon: string[]
   shaks_ref: { spot: string; prix: number; normalise: number } | null
   price: number | null; spot_name: string; description: string
+}
+export interface GroupRow {
+  id: string; name: string; n: number; cartes: number; autos: number; case_hits: number; indicatif: number
+  teams: string[]; price: number | null; spot_name: string; description: string; members: string[]
 }
 export interface SourceRow { id: string; name: string; kind: 'pyp' | 'mixte'; composition: string; base: number; n: number; included: boolean }
 export interface View {
   name: string; break_value: number; formats: Record<string, string[]>
   mode: 'pdd' | 'fixe'; start_price: number; threshold: number
-  sources: SourceRow[]; players: PlayerRow[]; teams: TeamRow[]
-  totals: { spots_joueurs: number; spots_equipes: number; spots: number; indicatif_total: number; ratio_indicatif: number; fixed_total: number; ratio_fixe: number; sans_prix: number; a_classer: number }
+  sources: SourceRow[]; players: PlayerRow[]; teams: TeamRow[]; groups: GroupRow[]
+  totals: { spots_joueurs: number; spots_equipes: number; spots_groupes: number; spots: number; indicatif_total: number; ratio_indicatif: number; fixed_total: number; ratio_fixe: number; sans_prix: number; a_classer: number }
 }
 export interface PlayerDetail {
   key: string; name: string
   cards: { product: string; set: string; n: number; type: string; status: string; groups: string[] | null }[]
   sales: { source: string; kind: string; label: string; price: number; normalise: number; included: boolean }[]
 }
-export interface ExportSpot { kind: 'joueur' | 'equipe'; key: string; name: string; description: string; price: number | null; rank: number; missing_price: boolean }
+export interface ExportSpot { kind: 'joueur' | 'equipe' | 'groupe'; key: string; name: string; description: string; price: number | null; rank: number; missing_price: boolean }
 export interface Issue { level: 'error' | 'warning'; code: string; spot: string; message: string }
 export interface ProjectItem { id: string; name: string; created_at: number; updated_at: number }
 

@@ -19,6 +19,11 @@ def build_spots(view: dict) -> list[dict]:
             spots.append({'kind': 'equipe', 'key': t['team'], 'name': t['spot_name'], 'description': t['description'],
                           'price': t['price'] if mode == 'fixe' else view['start_price'],
                           'rank': t['indicatif'], 'missing_price': mode == 'fixe' and not t['price']})
+    for g in view['groups']:
+        if g['n'] > 0:
+            spots.append({'kind': 'groupe', 'key': g['id'], 'name': g['spot_name'], 'description': g['description'],
+                          'price': g['price'] if mode == 'fixe' else view['start_price'],
+                          'rank': g['indicatif'], 'missing_price': mode == 'fixe' and not g['price']})
     spots.sort(key=lambda s: (s['rank'], s['name']))
     return spots
 

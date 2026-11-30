@@ -83,7 +83,7 @@ export default function BreakTab() {
           )}
         </Section>
 
-        <Section title="Qui a son propre spot ?" hint="Un joueur a son spot s'il vaut au moins ce prix indicatif. En dessous, il est regroupé dans le spot « reste de l'équipe ». Tu peux toujours forcer un joueur dans l'onglet Joueurs.">
+        <Section title="Qui a son propre spot ?" hint="Un joueur a son spot s'il vaut au moins ce prix indicatif. En dessous, il est regroupé dans le spot « reste de l'équipe ». Pour un PYT complet, un mix précis ou des groupes à toi, va dans l'onglet Équipes et groupes (ou force un joueur dans l'onglet Joueurs).">
           <p className="flex flex-wrap items-center gap-2 text-[13px]">
             Seuil <NumInput label="Seuil du spot joueur" value={doc.threshold} width="w-20" suffix="€" onCommit={n => update(d => { d.threshold = n ?? 12 })} />
             {view && <span className="text-ink-soft">→ {view.totals.spots_joueurs} spots joueur, {view.totals.spots_equipes} spots équipe</span>}

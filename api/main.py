@@ -6,7 +6,9 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
-from pydantic import BaseModel, Field, field_validator
+import re
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from core.compute import SPOTS, TYPES, Engine
 from core.export import build_spots, check, to_csv
@@ -57,12 +59,17 @@ class PlayerOv(BaseModel):
     @field_validator('spot')
     @classmethod
     def _spot(cls, v):
-        if v is not None and v not in SPOTS:
+        if v is not None and v not in SPOTS and not re.fullmatch(r'groupe:g[0-9a-z]{1,8}', v):
             raise ValueError('spot inconnu')
         return v
 
 
 class TeamOv(BaseModel):
+    price: float | None = Field(default=None, ge=0, le=100000)
+
+
+class Group(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
     price: float | None = Field(default=None, ge=0, le=100000)
 
 
@@ -76,6 +83,22 @@ class Doc(BaseModel):
     set_types: dict[str, str] = {}
     players: dict[str, PlayerOv] = {}
     teams: dict[str, TeamOv] = {}
+    groups: dict[str, Group] = Field(default={}, max_length=60)
+
+    @field_validator('groups')
+    @classmethod
+    def _groups(cls, v):
+        bad = [k for k in v if not re.fullmatch(r'g[0-9a-z]{1,8}', k)]
+        if bad:
+            raise ValueError(f'identifiant de groupe invalide: {bad[:3]}')
+        return v
+
+    @model_validator(mode='after')
+    def _spots_in_groups(self):
+        for k, o in self.players.items():
+            if o.spot and o.spot.startswith('groupe:') and o.spot[7:] not in self.groups:
+                raise ValueError(f'{k}: groupe inexistant {o.spot}')
+        return self
 
     @field_validator('mode')
     @classmethod
@@ -215,6 +238,7 @@ def put_project(pid: str, doc: Doc):
     d['players'] = {k: {kk: vv for kk, vv in v.items() if vv is not None} for k, v in d['players'].items()}
     d['players'] = {k: v for k, v in d['players'].items() if v}
     d['teams'] = {k: v for k, v in d['teams'].items() if v.get('price') is not None}
+    d['groups'] = {k: {kk: vv for kk, vv in v.items() if vv is not None} for k, v in d['groups'].items()}
     store().save(pid, d)
     return {'ok': True}
 

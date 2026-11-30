@@ -10,7 +10,7 @@ BUILDER_DB=/tmp/sbb.db uv run --with fastapi --with uvicorn python -m uvicorn ap
 cd web && npm ci && npm run dev
 # ou build servi par l'API: cd web && npm run build, puis http://127.0.0.1:8020
 ```
-Sans `BUILDER_PASSWORD`, pas d'authentification (voir `.env.example`).
+Sans `BUILDER_PASSWORD`, pas d'authentification (voir `.env.example`). La prod tourne sans mot de passe (choix de Xavier, 2026-11-30).
 
 ## Tests
 ```bash

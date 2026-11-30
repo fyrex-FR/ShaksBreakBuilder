@@ -136,3 +136,63 @@ def test_player_detail(eng):
     d = eng.player_detail(eng.default_doc(), 'cooperflagg')
     assert d['cards'] and d['sales']
     assert all(c['status'] in ('oui', 'non', 'sans_cote', 'non_cote', 'hors_break') for c in d['cards'])
+
+
+def _all(eng, spot, doc=None):
+    d = doc or eng.default_doc()
+    for p in eng.view(d)['players']:
+        if p['spot'] in ('joueur', 'equipe'):
+            d['players'][p['key']] = {'spot': spot}
+    return d
+
+
+def test_pyt_whole_team_spots(eng):
+    d = _all(eng, 'equipe')
+    v = eng.view(d)
+    assert v['totals']['spots_joueurs'] == 0 and v['totals']['spots_equipes'] == 30
+    t = next(t for t in v['teams'] if t['team'] == 'Dallas Mavericks')
+    assert t['whole'] and 'équipe entière' in t['spot_name']
+    assert t['n_grouped'] == t['n_players'] - sum(1 for p in v['players'] if p['team'] == 'Dallas Mavericks' and p['spot'] == 'exclu')
+
+
+def test_pyp_all_individual(eng):
+    v = eng.view(_all(eng, 'joueur'))
+    assert v['totals']['spots_equipes'] == 0 and v['totals']['spots_joueurs'] > 400
+
+
+def test_mix_pyp_pyt(eng):
+    """Équipe entière pour les Celtics, Flagg et Harper sortis en spots joueur, le reste par défaut."""
+    d = eng.default_doc()
+    for p in eng.view(d)['players']:
+        if p['team'] == 'Boston Celtics':
+            d['players'][p['key']] = {'spot': 'equipe'}
+    d['players']['cooperflagg'] = {'spot': 'joueur'}
+    v = eng.view(d)
+    cel = next(t for t in v['teams'] if t['team'] == 'Boston Celtics')
+    assert cel['whole'] and cel['n_individual'] == 0 and cel['shaks_ref']
+    assert row(v, 'Cooper Flagg')['spot'] == 'joueur'
+    mav = next(t for t in v['teams'] if t['team'] == 'Dallas Mavericks')
+    assert not mav['whole'] and "reste de l'équipe" in mav['spot_name']
+
+
+def test_custom_group_export_and_fixed(eng):
+    d = eng.default_doc()
+    d['groups'] = {'g1': {'name': 'Rookies Spurs', 'price': 120}}
+    d['players']['dylanharper'] = {'spot': 'groupe:g1'}
+    d['players']['stephoncastle'] = {'spot': 'groupe:g1'}
+    v = eng.view(d)
+    g = v['groups'][0]
+    assert g['n'] == 2 and g['id'] == 'g1' and g['spot_name'].startswith('Rookies Spurs - ')
+    assert row(v, 'Dylan Harper')['spot'] == 'groupe:g1'
+    assert v['totals']['spots_groupes'] == 1 and v['totals']['spots'] == 108      # 77 joueurs + 30 équipes + 1 groupe
+    spots = build_spots(v)
+    assert any(s['kind'] == 'groupe' and s['name'].startswith('Rookies Spurs') for s in spots)
+    d['mode'] = 'fixe'
+    errs = [i for i in check(eng.view(d), build_spots(eng.view(d))) if i['code'] == 'prix_manquant']
+    assert not any('Rookies Spurs' in e['spot'] for e in errs)     # le groupe a son prix
+
+
+def test_deleted_group_falls_back(eng):
+    d = eng.default_doc()
+    d['players']['dylanharper'] = {'spot': 'groupe:g9'}             # groupe inexistant
+    assert row(eng.view(d), 'Dylan Harper')['spot'] == 'joueur'

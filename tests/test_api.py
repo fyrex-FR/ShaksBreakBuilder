@@ -72,3 +72,15 @@ def test_auth(tmp_path, monkeypatch):
 def test_unknown_asset_is_404(client):
     r = client.get('/assets/index-xxxx.css')
     assert r.status_code == 404 and r.headers['cache-control'] == 'no-store'
+
+
+def test_groups_validation(client):
+    pid = client.post('/api/projects', json={'name': 'g'}).json()['id']
+    doc = client.get(f'/api/projects/{pid}').json()['doc']
+    bad = dict(doc, players={'dylanharper': {'spot': 'groupe:g1'}})             # groupe absent
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+    ok = dict(doc, groups={'g1': {'name': 'Mon groupe', 'price': 50}}, players={'dylanharper': {'spot': 'groupe:g1'}})
+    assert client.put(f'/api/projects/{pid}', json=ok).status_code == 200
+    v = client.get(f'/api/projects/{pid}/view').json()
+    assert v['groups'][0]['n'] == 1 and v['totals']['spots_groupes'] == 1
+    assert client.put(f'/api/projects/{pid}', json=dict(doc, groups={'X!': {'name': 'a'}})).status_code == 422

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useMemo, useState } from 'react'
-import { api, post, type PlayerDetail, type PlayerRow, type Spot } from '../api'
+import { api, post, type PlayerDetail, type PlayerRow } from '../api'
+import { applySpot, newGroupId } from '../assign'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1, int, norm } from '../lib'
 import { Badge, Button, NumInput, Select } from '../ui'
@@ -67,7 +68,9 @@ export default function PlayersTab() {
   const { id, doc, view, update, flush, reload } = useCtx()
   const [q, setQ] = useState('')
   const [team, setTeam] = useState('')
-  const [spotF, setSpotF] = useState<'' | 'joueur' | 'equipe' | 'exclu' | 'a_classer'>('')
+  const [spotF, setSpotF] = useState('')
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [newGroup, setNewGroup] = useState<string | null>(null)
   const [fiab, setFiab] = useState('')
   const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: 'indicatif', dir: -1 })
   const [open, setOpen] = useState<string | null>(null)
@@ -79,15 +82,15 @@ export default function PlayersTab() {
 
   const players = view!.players
   const counts = useMemo(() => {
-    const c: Record<string, number> = { joueur: 0, equipe: 0, exclu: 0, a_classer: 0 }
-    players.forEach(p => { c[p.spot]++ })
+    const c: Record<string, number> = { joueur: 0, equipe: 0, exclu: 0, a_classer: 0, groupe: 0 }
+    players.forEach(p => { c[p.spot.startsWith('groupe:') ? 'groupe' : p.spot]++ })
     return c
   }, [players])
 
   const rows = useMemo(() => {
     const nq = norm(q.trim())
     const f = players.filter(p =>
-      (!nq || norm(p.name).includes(nq)) && (!team || p.team === team) && (!spotF || p.spot === spotF) && (!fiab || p.fiabilite === fiab))
+      (!nq || norm(p.name).includes(nq)) && (!team || p.team === team) && (!spotF || (spotF === 'groupe' ? p.spot.startsWith('groupe:') : p.spot === spotF)) && (!fiab || p.fiabilite === fiab))
     const cmp: Record<SortKey, (a: PlayerRow, b: PlayerRow) => number> = {
       indicatif: (a, b) => (a.indicatif ?? -1) - (b.indicatif ?? -1),
       name: (a, b) => a.name.localeCompare(b.name, 'fr'),
@@ -99,11 +102,7 @@ export default function PlayersTab() {
     return [...f].sort((a, b) => sort.dir * cmp[sort.k](a, b) || a.name.localeCompare(b.name, 'fr'))
   }, [players, q, team, spotF, fiab, sort])
 
-  const setSpot = (r: PlayerRow, v: Spot) => update(d => {
-    const o = (d.players[r.key] ??= {})
-    if (v === r.spot_default) delete o.spot; else o.spot = v
-    if (o.spot == null && o.price == null) delete d.players[r.key]
-  })
+  const setSpot = (r: PlayerRow, v: string) => update(d => applySpot(d, r, v))
   const setPrice = (r: PlayerRow, n: number | null) => update(d => {
     const o = (d.players[r.key] ??= {})
     if (n == null) delete o.price; else o.price = n
@@ -120,6 +119,18 @@ export default function PlayersTab() {
     </th>
   )
   const fixe = doc.mode === 'fixe'
+  const groupOpts = view!.groups.map(g => ({ value: `groupe:${g.id}`, label: `Groupe: ${g.name}` }))
+  const selected = players.filter(p => sel.has(p.key))
+  const toggle = (k: string) => setSel(s0 => { const n = new Set(s0); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const allShown = rows.slice(0, limit)
+  const allChecked = allShown.length > 0 && allShown.every(r => sel.has(r.key))
+  const bulk = (v: string) => update(d => { selected.forEach(r => { if (!(v === 'joueur' || v === 'equipe') || r.team) applySpot(d, r, v) }) })
+  const bulkNewGroup = () => {
+    const name = (newGroup ?? '').trim()
+    if (!name) return
+    update(d => { const id = newGroupId(d); d.groups[id] = { name }; selected.forEach(r => applySpot(d, r, `groupe:${id}`)) })
+    setNewGroup(null)
+  }
 
   const prefill = async () => {
     setBusy(true)
@@ -148,8 +159,8 @@ export default function PlayersTab() {
         <Select label="Équipe" value={team} className="h-9 w-48" options={[{ value: '', label: 'Toutes les équipes' }, ...[...new Set(players.map(p => p.team).filter(Boolean))].sort().map(t => ({ value: t, label: t }))]} onChange={setTeam} />
         <Select label="Fiabilité du prix" value={fiab} className="h-9" options={[{ value: '', label: 'Tous les prix' }, { value: 'vendu', label: 'Vendu (3+)' }, { value: 'peu', label: 'Peu de ventes' }, { value: 'estime', label: 'Estimé' }]} onChange={setFiab} />
         <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrer par spot">
-          {([['', 'Tous', players.length], ['joueur', 'Joueur', counts.joueur], ['equipe', 'Équipe', counts.equipe], ['exclu', 'Exclu', counts.exclu], ['a_classer', 'À classer', counts.a_classer]] as const).map(([k, l, n]) => (
-            (k !== 'a_classer' || n > 0) && (
+          {([['', 'Tous', players.length], ['joueur', 'Joueur', counts.joueur], ['equipe', 'Équipe', counts.equipe], ['groupe', 'Groupe', counts.groupe], ['exclu', 'Exclu', counts.exclu], ['a_classer', 'À classer', counts.a_classer]] as const).map(([k, l, n]) => (
+            ((k !== 'a_classer' && k !== 'groupe') || n > 0) && (
               <button key={k} aria-pressed={spotF === k} onClick={() => setSpotF(k)}
                 className={cx('h-9 rounded border px-3 text-[13px] font-bold', spotF === k ? 'border-accent bg-accent-fill text-accent-strong' : 'border-line bg-surface hover:bg-tint')}>
                 {l} <span className="num font-normal text-ink-soft">{n}</span>
@@ -162,11 +173,36 @@ export default function PlayersTab() {
         )}
       </div>
 
+      {selected.length > 0 && (
+        <div role="region" aria-label="Actions sur la sélection" className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-lg border border-accent bg-accent-fill px-4 py-2.5 text-[13px] shadow-sm">
+          <b>{selected.length} sélectionné{selected.length > 1 ? 's' : ''}</b>
+          <span className="text-ink-soft">→ mettre en</span>
+          <Button onClick={() => bulk('joueur')}>Spot joueur</Button>
+          <Button onClick={() => bulk('equipe')}>Spot équipe</Button>
+          <Button onClick={() => bulk('exclu')}>Exclu</Button>
+          {groupOpts.length > 0 && <Select label="Ajouter à un groupe" value="" className="h-9 w-44" options={[{ value: '', label: 'Ajouter à un groupe…' }, ...groupOpts]} onChange={v => { if (v) bulk(v) }} />}
+          {newGroup === null
+            ? <Button variant="quiet" onClick={() => setNewGroup('')}>Nouveau groupe…</Button>
+            : <form className="flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); bulkNewGroup() }}>
+                <input autoFocus aria-label="Nom du groupe" placeholder="Nom du groupe" maxLength={60} value={newGroup} onChange={e => setNewGroup(e.target.value)} className="h-9 w-44 rounded border border-line bg-surface px-2" />
+                <Button type="submit" variant="primary" disabled={!newGroup.trim()}>Créer</Button>
+                <Button variant="quiet" onClick={() => setNewGroup(null)}>Annuler</Button>
+              </form>}
+          <Button variant="quiet" className="ml-auto" onClick={() => update(d => selected.forEach(r => applySpot(d, r, r.spot_default)))}>Remettre par défaut</Button>
+          <Button variant="quiet" onClick={() => setSel(new Set())}>Tout désélectionner</Button>
+        </div>
+      )}
+
       <div className="max-h-[calc(100vh-290px)] min-h-[320px] overflow-auto rounded-lg border border-line bg-surface">
         <table className="w-full border-separate border-spacing-0 text-[13px]">
           <thead>
             <tr>
-              {th('name', 'Joueur', 'sticky left-0 z-20 min-w-[6.25rem] md:min-w-[11rem]')}
+              <th scope="col" className="sticky left-0 top-0 z-20 min-w-[6.25rem] border-b border-line bg-surface px-1.5 py-2 text-left text-xs font-normal text-ink-soft md:min-w-[11rem] md:px-2">
+                <span className="flex items-center gap-1.5">
+                  <input type="checkbox" aria-label="Sélectionner les joueurs affichés" checked={allChecked} onChange={() => setSel(s0 => { const n = new Set(s0); allShown.forEach(r => { if (allChecked) n.delete(r.key); else n.add(r.key) }); return n })} className="h-4 w-4 accent-[var(--color-accent)]" />
+                  <button onClick={() => setSort(s1 => ({ k: 'name', dir: s1.k === 'name' ? (s1.dir === 1 ? -1 : 1) : 1 }))} className={cx('font-bold hover:text-ink', sort.k === 'name' && 'text-accent-strong')}>Joueur{sort.k === 'name' ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</button>
+                </span>
+              </th>
               {th('team', 'Équipe', 'hidden lg:table-cell')}
               {th('cartes', 'Cartes', 'hidden md:table-cell text-right', 'Cartes différentes du joueur dans les sets que le break peut contenir')}
               {th('auto', 'Auto', 'hidden md:table-cell text-right', 'Autos + auto-memo')}
@@ -189,12 +225,15 @@ export default function PlayersTab() {
                 <Fragment key={r.key}>
                   <tr className={cx('hover:bg-accent-fill/40', r.spot === 'exclu' && 'text-ink-soft')}>
                     <td className="sticky left-0 z-[5] border-b border-line bg-surface px-2 py-1.5">
+                      <span className="flex items-center gap-1.5">
+                      <input type="checkbox" aria-label={`Sélectionner ${r.name}`} checked={sel.has(r.key)} onChange={() => toggle(r.key)} className="h-4 w-4 shrink-0 accent-[var(--color-accent)]" />
                       <button aria-expanded={open === r.key} onClick={() => setOpen(o => (o === r.key ? null : r.key))} className="flex items-center gap-1.5 text-left font-bold hover:text-accent-strong">
                         <span aria-hidden className="w-3 text-ink-soft">{open === r.key ? '▾' : '▸'}</span>
                         <span>{r.name}</span>
                         {r.rookie && <Badge tone="accent">RC</Badge>}
                       </button>
-                      {!r.team && <span className="ml-5 block text-[11px] text-danger">Équipe manquante</span>}
+                      </span>
+                      {!r.team && <span className="ml-11 block text-[11px] text-danger">Équipe manquante</span>}
                     </td>
                     <td className="hidden border-b border-line px-1.5 md:px-2 text-ink-soft lg:table-cell">{r.team}</td>
                     <td className="num hidden border-b border-line px-1.5 md:px-2 text-right md:table-cell">{int(r.cartes)}</td>
@@ -216,8 +255,8 @@ export default function PlayersTab() {
                     <td className="border-b border-line px-1.5 md:px-2">
                       <Select label={`Spot de ${r.name}`} value={r.spot} className={cx('w-[4.5rem] md:w-24', manual?.spot && 'border-accent bg-accent-fill font-bold')}
                         options={r.spot === 'a_classer'
-                          ? [{ value: 'a_classer' as Spot, label: 'À classer', disabled: true }, { value: 'exclu', label: 'Exclu' }]
-                          : [{ value: 'joueur', label: 'Joueur' }, { value: 'equipe', label: 'Équipe' }, { value: 'exclu', label: 'Exclu' }]}
+                          ? [{ value: 'a_classer', label: 'À classer', disabled: true }, { value: 'exclu', label: 'Exclu' }, ...groupOpts]
+                          : [{ value: 'joueur', label: 'Joueur' }, { value: 'equipe', label: 'Équipe' }, { value: 'exclu', label: 'Exclu' }, ...groupOpts]}
                         onChange={v => { if (v !== 'a_classer') setSpot(r, v) }} />
                     </td>
                     {fixe && (

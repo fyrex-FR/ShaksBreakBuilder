@@ -55,7 +55,7 @@ export default function ExportTab() {
                 <tr key={`${s.kind}-${s.key}`} className="align-top">
                   <td className="num border-b border-line py-1.5 pr-2 text-ink-soft">{i + 1}</td>
                   <td className="border-b border-line py-1.5 pr-2">
-                    {s.kind === 'equipe' && <Badge>équipe</Badge>} {s.name}
+                    {s.kind !== 'joueur' && <Badge>{s.kind === 'equipe' ? 'équipe' : 'groupe'}</Badge>} {s.name}
                     {s.name.length > 100 && <Badge tone="fixed">{s.name.length} car.</Badge>}
                   </td>
                   <td className={cx('num border-b border-line py-1.5 pr-2 text-right font-bold', s.missing_price && 'text-danger')}>{s.price == null ? 'manque' : eur1(s.price).replace(',0 ', ' ')}</td>
