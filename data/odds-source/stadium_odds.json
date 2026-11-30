@@ -1,0 +1,354 @@
+{
+ "source": "Topps, 2025-26 Stadium Club Basketball Odds (PDF du 2026-09-30, data/odds-source/)",
+ "columns": [
+  "hobby",
+  "value",
+  "mega",
+  "club_super",
+  "fat_pack",
+  "members_only",
+  "members_club_super"
+ ],
+ "set_summaries": {
+  "Abstract Autographs": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 6,
+   "odds_family": "ABSTRACT AUTOGRAPHS"
+  },
+  "Base": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 16,
+   "odds_family": "BASE"
+  },
+  "Base Cards Design Variation": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 1,
+   "odds_family": "DESIGN VARIATION"
+  },
+  "Base Cards I Autograph Variation": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 8,
+   "odds_family": "BASE CARD AUTOGRAPHS"
+  },
+  "Base Cards II Autograph Variation": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 8,
+   "odds_family": "BASE CARD AUTOGRAPHS"
+  },
+  "Base Cards Image Variation": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 1,
+   "odds_family": "BASE IMAGE VARIATION"
+  },
+  "Base Members Only": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 16,
+   "odds_family": "BASE MEMBERS ONLY"
+  },
+  "Base Members Only II": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 16,
+   "odds_family": "BASE MEMBERS ONLY"
+  },
+  "Base Members Only Photo Variation Autographs": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 7,
+   "odds_family": "BASE MEMBERS ONLY PHOTO VARIATION AUTO"
+  },
+  "Base Members Only Rookie Photo Variation": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 1,
+   "odds_family": "BASE MEMBERS ONLY ROOKIE PHOTO VARIATION"
+  },
+  "Beam Team": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 1,
+   "odds_family": "BEAM TEAM"
+  },
+  "Coming Into Focus": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 8,
+   "odds_family": "COMING INTO FOCUS"
+  },
+  "Concentration": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 8,
+   "odds_family": "CONCENTRATION"
+  },
+  "Cosigners": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 6,
+   "odds_family": "CO-SIGNERS"
+  },
+  "Framed Greatness": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 8,
+   "odds_family": "FRAMED GREATNESS"
+  },
+  "Fresh Frames Autographs": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 6,
+   "odds_family": "FRESH FRAMES AUTOGRAPHS"
+  },
+  "In Case Of Emergency": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 8,
+   "odds_family": "IN CASE OF EMERGENCY"
+  },
+  "Ink Exposure": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 6,
+   "odds_family": "INK EXPOSURE"
+  },
+  "Legends Of The Lens Autographs": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 6,
+   "odds_family": "LEGENDS OF THE LENS AUTOGRAPHS"
+  },
+  "Lets Go": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack",
+    "members_only"
+   ],
+   "rows": 3,
+   "odds_family": "LET'S GO"
+  },
+  "Lonestar Autographs": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 6,
+   "odds_family": "LONESTAR AUTOGRAPHS"
+  },
+  "Members Only Cuts": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 1,
+   "odds_family": "MEMBERS ONLY CUTS"
+  },
+  "Members Only Marks": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 7,
+   "odds_family": "MEMBERS ONLY MARKS"
+  },
+  "Net Effect": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 9,
+   "odds_family": "NET EFFECT"
+  },
+  "Oversized Stadium Club Basketball Card": {
+   "groups_present": [
+    "club_super",
+    "members_club_super"
+   ],
+   "rows": 5,
+   "odds_family": "OVERSIZED STADIUM CLUB BASKETBALL CARD"
+  },
+  "Pure Focus": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 1,
+   "odds_family": "PURE FOCUS"
+  },
+  "Rookie Photoshoot Polaroid Signatures": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 1,
+   "odds_family": "ROOKIE PHOTOSHOOT POLAROID SIGNATURES"
+  },
+  "Rookie Shot": {
+   "groups_present": [
+    "club_super",
+    "members_club_super"
+   ],
+   "rows": 8,
+   "odds_family": "ROOKIE SHOT"
+  },
+  "Rookie Takeover": {
+   "groups_present": [
+    "club_super",
+    "members_club_super"
+   ],
+   "rows": 8,
+   "odds_family": "ROOKIE TAKEOVER"
+  },
+  "Rookie Takeover Autograph Parallel": {
+   "groups_present": [
+    "club_super",
+    "members_club_super"
+   ],
+   "rows": 1,
+   "odds_family": "ROOKIE TAKEOVER AUTOGRAPH REFRACTOR"
+  },
+  "Stadium Club Collection Base Card": {
+   "groups_present": [
+    "club_super",
+    "members_club_super"
+   ],
+   "rows": 8,
+   "odds_family": "THE STADIUM CLUB COLLECTION BASE CARD"
+  },
+  "Stadium Club Collection Chrome Base Card": {
+   "groups_present": [
+    "club_super",
+    "members_club_super"
+   ],
+   "rows": 8,
+   "odds_family": "THE STADIUM CLUB COLLECTION CHROME BASE CARD"
+  },
+  "Stadium Club Collection Chrome Base Card Autographs": {
+   "groups_present": [
+    "club_super",
+    "members_club_super"
+   ],
+   "rows": 1,
+   "odds_family": "THE STADIUM CLUB COLLECTION CHROME BASE CARD AUTOGRAPH REFRACTOR"
+  },
+  "Stadium Squad": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 5,
+   "odds_family": "STADIUM SQUAD"
+  },
+  "The Follow Through": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 9,
+   "odds_family": "THE FOLLOW THROUGH"
+  },
+  "The Main Stage": {
+   "groups_present": [
+    "members_only"
+   ],
+   "rows": 9,
+   "odds_family": "THE MAIN STAGE"
+  },
+  "Triumvirates": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 5,
+   "odds_family": "TRIUMVIRATES"
+  },
+  "Triumvirates Nickname": {
+   "groups_present": [
+    "hobby",
+    "value",
+    "mega",
+    "fat_pack"
+   ],
+   "rows": 5,
+   "odds_family": "TRIUMVIRATES NICKNAME"
+  }
+ }
+}

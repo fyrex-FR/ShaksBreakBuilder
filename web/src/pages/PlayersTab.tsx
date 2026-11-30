@@ -8,7 +8,7 @@ import { Badge, Button, NumInput, Select } from '../ui'
 
 type SortKey = 'indicatif' | 'name' | 'team' | 'cartes' | 'auto' | 'spot'
 const STATUS_LABEL: Record<string, string> = {
-  oui: 'Dans le break', non: 'Pas dans ce format', sans_cote: 'Sans cote (à vérifier)', non_cote: 'Non coté (compté à part)', hors_break: 'Produit absent du break',
+  oui: 'Dans le break', non: 'Pas dans ce format', sans_cote: 'Sans cote (à vérifier)', hors_break: 'Produit absent du break',
 }
 const TYPE_LABEL: Record<string, string> = { base: 'Base', insert: 'Insert', case_hit: 'Case hit', auto: 'Auto', memo: 'Memo', auto_memo: 'Auto-memo' }
 
@@ -210,7 +210,6 @@ export default function PlayersTab() {
               {th(null, 'Mem', 'hidden xl:table-cell text-right')}
               {th(null, 'CH', 'hidden md:table-cell text-right', 'Case hits')}
               {th(null, 'Ins', 'hidden xl:table-cell text-right', 'Inserts')}
-              {th(null, 'Stad.', 'hidden xl:table-cell text-right', 'Cartes Stadium Club, comptées à part (pas de cote pour la mega)')}
               {th(null, 'Ballon', 'hidden md:table-cell')}
               {th(null, 'Vendu (médiane)', 'hidden md:table-cell text-right', 'Prix médian des spots vendus ramené à la valeur du break, et nombre de ventes')}
               {th('indicatif', 'Indicatif', 'text-right', 'Médiane si 3 ventes ou plus; estimation par nombre de cartes sinon')}
@@ -242,7 +241,6 @@ export default function PlayersTab() {
                     <td className="hidden border-b border-line px-1.5 md:px-2 text-right xl:table-cell"><Cnt n={r.memo} /></td>
                     <td className="hidden border-b border-line px-1.5 md:px-2 text-right md:table-cell"><Cnt n={r.case_hit} /></td>
                     <td className="hidden border-b border-line px-1.5 md:px-2 text-right xl:table-cell"><Cnt n={r.insert} /></td>
-                    <td className="hidden border-b border-line px-1.5 md:px-2 text-right text-ink-soft xl:table-cell"><Cnt n={r.nc_total} tone="text-ink-soft" /></td>
                     <td className="hidden border-b border-line px-1.5 md:px-2 md:table-cell">
                       {r.ballon && <Badge tone={r.ballon === 'nominatif' ? 'ok' : 'neutral'} title={r.ballon_detail}>{r.ballon === 'nominatif' ? 'Nominatif' : r.ballon === 'duo' ? 'Duo' : 'Lot 3+'}</Badge>}
                     </td>

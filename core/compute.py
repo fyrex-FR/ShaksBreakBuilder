@@ -63,13 +63,11 @@ class Engine:
         return fm
 
     def set_status(self, product, set_name, formats):
-        """oui / non / sans_cote / non_cote / hors_break"""
+        """oui / non / sans_cote / hors_break"""
         if product not in formats:
             return 'hors_break'
         if product == 'underwraps':
             return 'oui'
-        if not self.cat['products'][product]['has_odds']:
-            return 'non_cote'
         groups = self.sets[(product, set_name)]['groups']
         if groups is None:
             return 'sans_cote'
@@ -97,7 +95,6 @@ class Engine:
         for k, pl in self.cat['players'].items():
             c = Counter()
             sans_cote = 0
-            nc = Counter()
             par_produit = Counter()
             for p, st in self.cards_by_player.get(k, ()):
                 status, typ = set_info[(p, st)]
@@ -107,12 +104,6 @@ class Engine:
                     par_produit[short[p]] += 1
                 elif status == 'sans_cote':
                     sans_cote += 1
-                elif status == 'non_cote':
-                    nc['total'] += 1
-                    if typ in ('auto', 'auto_memo'):
-                        nc['auto'] += 1
-                    if typ == 'case_hit':
-                        nc['case_hit'] += 1
             ballon = pl['ballon'] if (has_ball and pl['ballon'] and pl['ballon']['type']) else None
 
             # ventes -> prix ramenés à la valeur du break
@@ -130,7 +121,7 @@ class Engine:
                 'key': k, 'name': pl['name'], 'team': pl['team'], 'rookie': pl['rookie'],
                 'cartes': c['total'], 'base': c['base'], 'insert': c['insert'], 'case_hit': c['case_hit'],
                 'auto': c['auto'], 'memo': c['memo'], 'auto_memo': c['auto_memo'],
-                'sans_cote': sans_cote, 'nc_total': nc['total'], 'nc_auto': nc['auto'], 'nc_case_hit': nc['case_hit'],
+                'sans_cote': sans_cote,
                 'par_produit': dict(par_produit),
                 'ballon': ballon['type'] if ballon else None, 'ballon_detail': ballon['detail'] if ballon else '',
                 'prix': prix,
@@ -141,7 +132,7 @@ class Engine:
         groups_doc = doc.get('groups', {})
         for r in rows:
             ov = doc['players'].get(r['key'], {})
-            has_content = r['cartes'] + r['nc_total'] + r['sans_cote'] > 0 or r['ballon']
+            has_content = r['cartes'] + r['sans_cote'] > 0 or r['ballon']
             if not has_content:
                 default = 'exclu'
             elif not r['team']:
@@ -189,7 +180,7 @@ class Engine:
     # --------------------------------------------------------------- prix indicatif
     def _indicatif(self, rows):
         for r in rows:
-            r['_x'] = r['cartes'] + r['nc_total'] + r['sans_cote']
+            r['_x'] = r['cartes'] + r['sans_cote']
         ref = [r for r in rows if r['prix']['n'] >= 1]
         for r in rows:
             n = r['prix']['n']

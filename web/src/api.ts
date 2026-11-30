@@ -28,7 +28,7 @@ export interface Prix { n: number; n_pyp: number; n_mixtes: number; median: numb
 export interface PlayerRow {
   key: string; name: string; team: string; rookie: boolean
   cartes: number; base: number; insert: number; case_hit: number; auto: number; memo: number; auto_memo: number
-  sans_cote: number; nc_total: number; nc_auto: number; nc_case_hit: number
+  sans_cote: number
   par_produit: Record<string, number>
   ballon: 'nominatif' | 'duo' | 'groupe' | null; ballon_detail: string
   prix: Prix; indicatif: number | null; fiabilite: 'vendu' | 'peu' | 'estime'

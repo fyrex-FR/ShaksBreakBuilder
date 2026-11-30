@@ -27,9 +27,9 @@ def test_default_break_value(eng):
 
 def test_cooper_flagg_counts(eng):
     r = row(eng.view(eng.default_doc()), 'Cooper Flagg')
-    assert (r['cartes'], r['auto'], r['auto_memo'], r['case_hit']) == (63, 17, 5, 12)
+    assert (r['cartes'], r['auto'], r['auto_memo'], r['case_hit']) == (82, 23, 5, 14)
     assert r['ballon'] == 'nominatif'
-    assert r['nc_total'] == 33            # Stadium mega: non coté, compté à part
+    # 63 cartes hors Stadium + 19 cartes Stadium présentes dans la mega (cotes Topps)
     assert r['prix']['n'] >= 6 and 500 < r['indicatif'] < 800
 
 
@@ -135,7 +135,7 @@ def test_team_spot_and_shaks_ref(eng):
 def test_player_detail(eng):
     d = eng.player_detail(eng.default_doc(), 'cooperflagg')
     assert d['cards'] and d['sales']
-    assert all(c['status'] in ('oui', 'non', 'sans_cote', 'non_cote', 'hors_break') for c in d['cards'])
+    assert all(c['status'] in ('oui', 'non', 'sans_cote', 'hors_break') for c in d['cards'])
 
 
 def _all(eng, spot, doc=None):
@@ -207,3 +207,26 @@ def test_no_orphan_players_and_ballon_names_merged(eng):
     v = eng.view(eng.default_doc())
     nash = row(v, 'Steve Nash')
     assert nash['team'] == 'Phoenix Suns' and nash['cartes'] > 0 and nash['ballon']
+
+
+def test_stadium_odds_by_format(eng):
+    """Cotes Topps (PDF): un set Stadium n'est compté que si la box choisie peut le contenir."""
+    st = eng.set_status
+    assert st('stadium', 'Stadium Squad', {'stadium': {'mega'}}) == 'oui'
+    assert st('stadium', 'Rookie Shot', {'stadium': {'mega'}}) == 'non'               # Club Super Box seulement
+    assert st('stadium', 'Rookie Shot', {'stadium': {'club_super'}}) == 'oui'
+    assert st('stadium', 'Net Effect', {'stadium': {'hobby'}}) == 'non'               # Members Only seulement
+    assert st('stadium', 'Net Effect', {'stadium': {'members_only'}}) == 'oui'
+    assert st('stadium', 'Lets Go', {'stadium': {'members_only'}}) == 'oui'           # le seul set dans les deux familles
+    assert st('stadium', 'Base', {'stadium': {'fat_pack'}}) == 'oui'
+    assert not [s for s in CAT['sets'] if s['product'] == 'stadium' and s['groups'] is None]
+
+
+def test_stadium_format_changes_counts(eng):
+    d = eng.default_doc()
+    mega = row(eng.view(d), 'Cooper Flagg')['cartes']
+    for ln in d['lines']:
+        if ln['product'] == 'stadium':
+            ln['format'] = 'club_super'
+    club = row(eng.view(d), 'Cooper Flagg')['cartes']
+    assert mega == 82 and club != mega

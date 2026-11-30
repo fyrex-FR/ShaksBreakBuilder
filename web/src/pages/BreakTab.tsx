@@ -34,7 +34,7 @@ export default function BreakTab() {
                         <Select label="Produit" value={l.product} className="w-44"
                           options={products.map(([k, v]) => ({ value: k, label: v.label }))}
                           onChange={v => update(d => { d.lines[i].product = v; d.lines[i].format = catalog.products[v].formats[0].key })} />
-                        {!p.has_odds && l.product !== 'underwraps' && <p className="mt-1 max-w-[16rem] text-[11px] text-estimate">Pas de cote publiée pour ce produit: ses cartes sont comptées à part, non vérifiées.</p>}
+                        {l.product === 'stadium' && <p className="mt-1 max-w-[16rem] text-[11px] text-ink-soft">Cotes Topps (PDF du 30/09/2026): le Mega ne contient ni Club Super ni Members Only.</p>}
                         {l.product === 'chromeblack' && <p className="mt-1 max-w-[16rem] text-[11px] text-ink-soft">Cotes Chrome Black = autos seulement.</p>}
                       </td>
                       <td className="py-2 pr-2">

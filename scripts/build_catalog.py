@@ -23,7 +23,7 @@ PRODUCTS = {
     'pristine': ('Pristine', 'PRI', '2025-26-topps-pristine-basketball-checklist', True),
     'hoops': ('Hoops', 'HOO', '2025-26-topps-nba-hoops-basketball-checklist', True),
     'update': ('Chrome Update', 'UPD', '2025-26-topps-chrome-update-basketball-checklist', True),
-    'stadium': ('Stadium Club', 'STA', '2025-26-topps-stadium-club-basketball-checklist', False),
+    'stadium': ('Stadium Club', 'STA', '2025-26-topps-stadium-club-basketball-checklist', True),
     'underwraps': ('Under Wraps (ballon)', 'BAL', '2025-26-fanatics-under-wraps-nba-basketballs-vol-i-checklist', False),
 }
 # priorité pour l'équipe actuelle (Update = maillots de milieu de saison)
@@ -33,6 +33,8 @@ FORMAT_LABELS = {
     'hobby': 'Hobby', 'jumbo': 'Jumbo', 'mega': 'Mega', 'value': 'Value / blaster', 'hanger': 'Hanger',
     'fanatics': 'Fanatics', 'delight': 'Delight', 'sapphire': 'Sapphire', 'promo': 'Promo', 'fdi': 'First Day Issue',
     'instant_packs': 'Instant packs', 'members_only': 'Members Only', 'ballon': 'Ballon',
+    # Stadium Club (cotes Topps en PDF)
+    'club_super': 'Club Super Box', 'fat_pack': 'SC Fat Pack', 'members_club_super': 'Members Only Club Super Box',
 }
 FORMAT_ORDER = list(FORMAT_LABELS)
 
@@ -71,6 +73,9 @@ SET_NOTES = {
     ('pristine', 'Personal Endrosements'): 'CardVaults dit base, corrigé en auto (cotes: Personal Endorsements Autographs)',
     ('hoops', 'Hoops Signs'): 'CardVaults dit base, corrigé en auto',
     ('hoops', 'Hoops Rookie First Signs'): 'CardVaults dit base, corrigé en auto',
+    ('stadium', 'Base Cards I Autograph Variation'): 'Cote du PDF Topps « Base Card Autographs » (ne distingue pas I et II)',
+    ('stadium', 'Base Cards II Autograph Variation'): 'Cote du PDF Topps « Base Card Autographs » (ne distingue pas I et II)',
+    ('stadium', 'Base Members Only II'): 'Cote du PDF Topps « Base Members Only » (ne distingue pas I et II)',
     ('chromeblack', 'Base'): 'Cotes Chrome Black = autos seulement: les autres sets sont supposés présents',
 }
 
@@ -99,7 +104,9 @@ def classify(product, box_type, sample):
 
 def main():
     analyze = {p: load(p) for p in PRODUCTS}
-    odds = {p: load(p + '_odds') for p, v in PRODUCTS.items() if v[3] or p == 'stadium'}
+    odds = {p: load(p + '_odds') for p, v in PRODUCTS.items() if v[3] and p != 'stadium'}
+    # Stadium Club: CardVaults n'a pas de cotes; elles viennent du PDF Topps (scripts/build_stadium_odds.py)
+    odds['stadium'] = json.load(open(ROOT / 'data' / 'odds-source' / 'stadium_odds.json'))
     maps = {}
     for p in odds:
         try:
@@ -113,8 +120,6 @@ def main():
             return ['hobby']
         if product == 'underwraps':
             return ['ballon']
-        if product == 'stadium':
-            return None
         sheet = odds[product]['set_summaries']
         name = ODDS_MANUAL.get((product, box_type)) or maps[product].get(box_type) or (box_type if box_type in sheet else None)
         if name and name in sheet:
@@ -128,8 +133,6 @@ def main():
             fs = ['hobby']
         elif p == 'underwraps':
             fs = ['ballon']
-        elif p == 'stadium':
-            fs = ['hobby', 'mega', 'members_only']
         else:
             used = set()
             for s in odds[p]['set_summaries'].values():
