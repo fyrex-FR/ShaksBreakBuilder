@@ -230,3 +230,11 @@ def test_stadium_format_changes_counts(eng):
             ln['format'] = 'club_super'
     club = row(eng.view(d), 'Cooper Flagg')['cartes']
     assert mega == 82 and club != mega
+
+
+def test_rookie_flag_ignores_rookie_veteran_duals():
+    """Régression: Castle (draft 2024) était RC à cause d'un dual rookie/vétéran avec Dylan Harper."""
+    p = CAT['players']
+    assert p['dylanharper']['rookie'] and p['cooperflagg']['rookie']
+    for k in ('stephoncastle', 'brandonmiller', 'dirknowitzki', 'rudygobert', 'gradeydick'):
+        assert not p[k]['rookie'], k

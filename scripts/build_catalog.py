@@ -173,7 +173,8 @@ def main():
                 pl = players.setdefault(k, {'name': collections.Counter(), 'teams': {}, 'rookie': False})
                 pl['name'][nm] += 1
                 pl['teams'].setdefault(p, collections.Counter())[c['Team']] += 1
-                if 'RC' in c['Box Type'] or 'Rookie' in c['Box Type']:
+                # RC seulement via une carte à un seul joueur: « Hoops Rookie/Veteran Duals » mélange un rookie et un vétéran
+                if len(parts) == 1 and ('RC' in c['Box Type'] or 'Rookie' in c['Box Type']):
                     pl['rookie'] = True
                 cards.append([k, p, c['Box Type'], 1 if len(parts) > 1 else 0])
 
