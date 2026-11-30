@@ -24,7 +24,7 @@ def test_project_lifecycle_and_export(client):
     pid = client.post('/api/projects', json={'name': 'Break test'}).json()['id']
     doc = client.get(f'/api/projects/{pid}').json()['doc']
     v = client.get(f'/api/projects/{pid}/view').json()
-    assert v['break_value'] == 5374 and v['totals']['spots'] == 109
+    assert v['break_value'] == 5374 and v['totals']['spots'] == 96
     # mode fixe sans prix: export bloqué (422), forcé accepté
     doc['mode'] = 'fixe'
     assert client.put(f'/api/projects/{pid}', json=doc).status_code == 200

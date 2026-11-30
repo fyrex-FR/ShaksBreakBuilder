@@ -13,6 +13,21 @@ TYPES = ['base', 'insert', 'case_hit', 'auto', 'memo', 'auto_memo']
 SPOTS = ('joueur', 'equipe', 'exclu')
 DEFAULT_THRESHOLD = 12.0
 NEIGHBORS = 15
+DEFAULT_NO_MULT_BELOW = 3.0
+
+
+def scale_price(p: float, factor: float, no_mult_below: float) -> float:
+    """Prix vendu ramené à la valeur du break.
+
+    Un spot vendu à 1-3 € n'a pas eu de bataille d'enchères: il part au plancher quelle que soit la taille du break, donc on ne le
+    multiplie pas. Seule la part au-dessus du seuil est multipliée (courbe continue, pas de saut), avec un plancher à 1 €.
+    no_mult_below = 0 redonne la proportionnalité pure.
+    """
+    if no_mult_below <= 0:
+        return p * factor
+    if p <= no_mult_below:
+        return p
+    return max(min(p, 1.0), no_mult_below + (p - no_mult_below) * factor)
 NAME_MAX = 100
 
 # Contenu du nom d'un spot exporté (réglable dans l'onglet Export). Les valeurs par défaut donnent le nom historique.
@@ -82,6 +97,7 @@ class Engine:
             'mode': 'pdd',          # 'pdd' = départ 1 € (enchère) | 'fixe' = prix fixe par spot
             'start_price': 1.0,
             'threshold': DEFAULT_THRESHOLD,
+            'no_mult_below': DEFAULT_NO_MULT_BELOW,   # prix vendus <= ce seuil: pas de multiplicateur (0 = proportionnel)
             'set_types': {},        # "produit|set" -> type
             'players': {},          # clé -> {'spot': 'joueur'|'equipe'|'exclu', 'price': nombre}
             'teams': {},            # équipe -> {'price': nombre}
@@ -133,6 +149,7 @@ class Engine:
             set_info[(p, st)] = (self.set_status(p, st, formats), typ)
 
         included = [s for s in doc['sources'] if s in self.sources]
+        nmb = doc.get('no_mult_below', DEFAULT_NO_MULT_BELOW)
         rows = []
         for k, pl in self.cat['players'].items():
             c = Counter()
@@ -149,7 +166,7 @@ class Engine:
             ballon = pl['ballon'] if (has_ball and pl['ballon'] and pl['ballon']['type']) else None
 
             # ventes -> prix ramenés à la valeur du break
-            pts = [(s['p'] * value / self.sources[s['s']]['base'], s['p'], s['s'], self.sources[s['s']]['kind'], s['l'])
+            pts = [(scale_price(s['p'], value / self.sources[s['s']]['base'], nmb), s['p'], s['s'], self.sources[s['s']]['kind'], s['l'])
                    for s in self.by_player_sales.get(k, ()) if s['s'] in included]
             norm = [x[0] for x in pts]
             pyp = [x[0] for x in pts if x[3] == 'pyp']
@@ -204,7 +221,7 @@ class Engine:
             'name': doc.get('name', ''),
             'break_value': round(value, 2),
             'formats': {p: sorted(f) for p, f in formats.items()},
-            'mode': mode, 'start_price': doc.get('start_price', 1.0), 'threshold': threshold,
+            'mode': mode, 'start_price': doc.get('start_price', 1.0), 'threshold': threshold, 'no_mult_below': nmb,
             'sources': [{'id': s['id'], 'name': s['name'], 'kind': s['kind'], 'composition': s['composition'],
                          'base': s['base'], 'n': s['n'], 'included': s['id'] in included} for s in self.sales_doc['sources']],
             'players': rows,
@@ -347,7 +364,7 @@ class Engine:
             out_cards.append({'product': self.cat['products'][p]['label'], 'set': st, 'n': n, 'type': typ,
                               'status': self.set_status(p, st, formats), 'groups': self.sets[(p, st)]['groups']})
         sales = [{'source': self.sources[s['s']]['name'], 'kind': self.sources[s['s']]['kind'], 'label': s['l'], 'price': s['p'],
-                  'normalise': round(s['p'] * value / self.sources[s['s']]['base'], 1), 'included': s['s'] in doc['sources']}
+                  'normalise': round(scale_price(s['p'], value / self.sources[s['s']]['base'], doc.get('no_mult_below', DEFAULT_NO_MULT_BELOW)), 1), 'included': s['s'] in doc['sources']}
                  for s in self.by_player_sales.get(key, ())]
         return {'key': key, 'name': self.cat['players'][key]['name'], 'cards': out_cards, 'sales': sales}
 

@@ -100,6 +100,7 @@ class Doc(BaseModel):
     mode: str = 'pdd'
     start_price: float = Field(default=1.0, gt=0, le=10000)
     threshold: float = Field(default=12.0, ge=0, le=100000)
+    no_mult_below: float = Field(default=3.0, ge=0, le=100)
     set_types: dict[str, str] = {}
     players: dict[str, PlayerOv] = {}
     teams: dict[str, TeamOv] = {}

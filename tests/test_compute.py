@@ -34,9 +34,27 @@ def test_cooper_flagg_counts(eng):
 
 
 def test_default_spots_match_workbook(eng):
-    v = eng.view(eng.default_doc())
+    """Sans seuil (proportionnalité pure), on retrouve le classeur Excel de départ: 79 spots joueur."""
+    d = eng.default_doc()
+    d['no_mult_below'] = 0
+    v = eng.view(d)
     assert v['totals']['spots_joueurs'] == 79 and v['totals']['spots_equipes'] == 30
     assert 1.3 < v['totals']['ratio_indicatif'] < 1.6
+
+
+def test_no_multiplier_below_threshold(eng):
+    from core.compute import scale_price
+    # break plus grand que la source (×3,5): un spot parti à 1-3 € reste à 1-3 €, la part au-dessus est multipliée
+    assert [scale_price(p, 3.5, 3) for p in (1, 2, 3)] == [1, 2, 3]
+    assert scale_price(5, 3.5, 3) == 3 + 2 * 3.5
+    assert scale_price(3.1, 3.5, 3) < 3.1 + 0.35            # pas de saut au seuil
+    assert scale_price(5, 3.5, 0) == 17.5                    # 0 = proportionnel
+    assert scale_price(1, 0.6, 3) == 1                       # Five Star (×0,6): jamais sous le prix de départ
+    v = eng.view(eng.default_doc())
+    assert v['no_mult_below'] == 3 and v['totals']['spots_joueurs'] == 66
+    assert 1.15 < v['totals']['ratio_indicatif'] < 1.35
+    assert abs(row(v, 'Cooper Flagg')['indicatif'] - 642) < 15   # les gros prix bougent à peine
+    assert row(v, 'Stephon Castle')['indicatif'] > 80
 
 
 def test_removing_underwraps_removes_ballon(eng):
@@ -92,7 +110,7 @@ def test_export_pdd_and_fixed(eng):
     d = eng.default_doc()
     v = eng.view(d)
     spots = build_spots(v)
-    assert len(spots) == 109 and all(s['price'] == 1.0 for s in spots)
+    assert len(spots) == 96 and all(s['price'] == 1.0 for s in spots)
     assert not [i for i in check(v, spots) if i['level'] == 'error']
     # ordre: du moins au plus désirable
     assert spots[-1]['name'].startswith('Cooper Flagg')
@@ -100,7 +118,7 @@ def test_export_pdd_and_fixed(eng):
     v = eng.view(d)
     spots = build_spots(v)
     errs = [i for i in check(v, spots) if i['code'] == 'prix_manquant']
-    assert len(errs) == 109
+    assert len(errs) == 96
 
 
 def test_prefill_then_export(eng):
@@ -184,7 +202,7 @@ def test_custom_group_export_and_fixed(eng):
     g = v['groups'][0]
     assert g['n'] == 2 and g['id'] == 'g1' and g['spot_name'].startswith('Rookies Spurs - ')
     assert row(v, 'Dylan Harper')['spot'] == 'groupe:g1'
-    assert v['totals']['spots_groupes'] == 1 and v['totals']['spots'] == 108      # 77 joueurs + 30 équipes + 1 groupe
+    assert v['totals']['spots_groupes'] == 1 and v['totals']['spots'] == 95      # 64 joueurs + 30 équipes + 1 groupe
     spots = build_spots(v)
     assert any(s['kind'] == 'groupe' and s['name'].startswith('Rookies Spurs') for s in spots)
     d['mode'] = 'fixe'

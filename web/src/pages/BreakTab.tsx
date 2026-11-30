@@ -93,6 +93,10 @@ export default function BreakTab() {
 
       <div className="grid content-start gap-5">
         <Section title="Prix vendus pris en compte" hint="Les prix des joueurs viennent de breaks passés, ramenés à la valeur de ton break. Décoche une source pour la sortir du calcul.">
+          <p className="mb-3 flex flex-wrap items-center gap-2 text-[13px]" title="Un spot vendu à 1-3 € est parti au plancher, sans enchères: il le serait dans un break de n'importe quelle taille. Seule la part du prix au-dessus du seuil est multipliée.">
+            Sans multiplicateur jusqu'à <NumInput label="Seuil sans multiplicateur" value={doc.no_mult_below} width="w-16" suffix="€" onCommit={n => update(d => { d.no_mult_below = n ?? 3 })} />
+            <span className="text-ink-soft">0 = proportionnel à la taille du break</span>
+          </p>
           <ul className="grid gap-2">
             {view?.sources.map(s => (
               <li key={s.id}>

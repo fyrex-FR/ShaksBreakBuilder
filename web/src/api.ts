@@ -19,6 +19,7 @@ export interface Doc {
   mode: 'pdd' | 'fixe'
   start_price: number
   threshold: number
+  no_mult_below: number
   set_types: Record<string, string>
   players: Record<string, { spot?: Spot; price?: number }>
   teams: Record<string, { price?: number }>
@@ -58,7 +59,7 @@ export interface GroupRow {
 export interface SourceRow { id: string; name: string; kind: 'pyp' | 'mixte'; composition: string; base: number; n: number; included: boolean }
 export interface View {
   name: string; break_value: number; formats: Record<string, string[]>
-  mode: 'pdd' | 'fixe'; start_price: number; threshold: number
+  mode: 'pdd' | 'fixe'; start_price: number; threshold: number; no_mult_below: number
   sources: SourceRow[]; players: PlayerRow[]; teams: TeamRow[]; groups: GroupRow[]
   totals: { spots_joueurs: number; spots_equipes: number; spots_groupes: number; spots: number; indicatif_total: number; ratio_indicatif: number; fixed_total: number; ratio_fixe: number; sans_prix: number; a_classer: number }
 }
