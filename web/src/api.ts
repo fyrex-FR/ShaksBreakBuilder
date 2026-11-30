@@ -1,0 +1,78 @@
+export type Spot = 'joueur' | 'equipe' | 'exclu'
+export type SpotEff = Spot | 'a_classer'
+
+export interface Line { product: string; format: string; qty: number; unit_price: number }
+export interface Doc {
+  name: string
+  lines: Line[]
+  sources: string[]
+  mode: 'pdd' | 'fixe'
+  start_price: number
+  threshold: number
+  set_types: Record<string, string>
+  players: Record<string, { spot?: Spot; price?: number }>
+  teams: Record<string, { price?: number }>
+}
+
+export interface Catalog {
+  season: string
+  products: Record<string, { label: string; short: string; has_odds: boolean; formats: { key: string; label: string }[] }>
+  sets: { product: string; set: string; type: string; type_cardvaults: string; cards: number; groups: string[] | null; note: string }[]
+  teams: string[]
+  default_break: Line[]
+  types: string[]
+}
+
+export interface Prix { n: number; n_pyp: number; n_mixtes: number; median: number | null; mean: number | null; min: number | null; max: number | null; median_pyp: number | null; sources: string[] }
+export interface PlayerRow {
+  key: string; name: string; team: string; rookie: boolean
+  cartes: number; base: number; insert: number; case_hit: number; auto: number; memo: number; auto_memo: number
+  sans_cote: number; nc_total: number; nc_auto: number; nc_case_hit: number
+  par_produit: Record<string, number>
+  ballon: 'nominatif' | 'duo' | 'groupe' | null; ballon_detail: string
+  prix: Prix; indicatif: number | null; fiabilite: 'vendu' | 'peu' | 'estime'
+  spot: SpotEff; spot_default: SpotEff; price: number | null; spot_name: string
+}
+export interface TeamRow {
+  team: string; n_players: number; n_individual: number; n_grouped: number; cartes: number; autos: number; case_hits: number
+  indicatif: number; team_cards: number; lots_ballon: string[]
+  shaks_ref: { spot: string; prix: number; normalise: number } | null
+  price: number | null; spot_name: string; description: string
+}
+export interface SourceRow { id: string; name: string; kind: 'pyp' | 'mixte'; composition: string; base: number; n: number; included: boolean }
+export interface View {
+  name: string; break_value: number; formats: Record<string, string[]>
+  mode: 'pdd' | 'fixe'; start_price: number; threshold: number
+  sources: SourceRow[]; players: PlayerRow[]; teams: TeamRow[]
+  totals: { spots_joueurs: number; spots_equipes: number; spots: number; indicatif_total: number; ratio_indicatif: number; fixed_total: number; ratio_fixe: number; sans_prix: number; a_classer: number }
+}
+export interface PlayerDetail {
+  key: string; name: string
+  cards: { product: string; set: string; n: number; type: string; status: string; groups: string[] | null }[]
+  sales: { source: string; kind: string; label: string; price: number; normalise: number; included: boolean }[]
+}
+export interface ExportSpot { kind: 'joueur' | 'equipe'; key: string; name: string; description: string; price: number | null; rank: number; missing_price: boolean }
+export interface Issue { level: 'error' | 'warning'; code: string; spot: string; message: string }
+export interface ProjectItem { id: string; name: string; created_at: number; updated_at: number }
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`/api${path}`, {
+    credentials: 'same-origin',
+    ...init,
+    headers: { ...(init?.body ? { 'content-type': 'application/json' } : {}), ...init?.headers },
+  })
+  if (!r.ok) {
+    let msg = r.statusText
+    try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail) } catch { /* corps vide */ }
+    throw new ApiError(r.status, msg)
+  }
+  return r.json() as Promise<T>
+}
+
+export const post = <T,>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) })
+export const put = <T,>(path: string, body: unknown) => api<T>(path, { method: 'PUT', body: JSON.stringify(body) })

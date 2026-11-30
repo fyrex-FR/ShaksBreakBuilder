@@ -1,0 +1,11 @@
+.git
+.venv
+**/node_modules
+web/dist
+data/raw
+data/sales-source
+data/*.db
+tests
+scripts
+__pycache__
+.pytest_cache

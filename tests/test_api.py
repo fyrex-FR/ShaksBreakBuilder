@@ -1,0 +1,74 @@
+import importlib
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv('BUILDER_DB', str(tmp_path / 't.db'))
+    monkeypatch.delenv('BUILDER_PASSWORD', raising=False)
+    import api.main as m
+    importlib.reload(m)
+    return TestClient(m.app)
+
+
+def test_health_and_catalog(client):
+    assert client.get('/api/health').json()['ok']
+    c = client.get('/api/catalog').json()
+    assert 'update' in c['products'] and len(c['default_break']) == 8
+
+
+def test_project_lifecycle_and_export(client):
+    pid = client.post('/api/projects', json={'name': 'Break test'}).json()['id']
+    doc = client.get(f'/api/projects/{pid}').json()['doc']
+    v = client.get(f'/api/projects/{pid}/view').json()
+    assert v['break_value'] == 5374 and v['totals']['spots'] == 109
+    # mode fixe sans prix: export bloqué (422), forcé accepté
+    doc['mode'] = 'fixe'
+    assert client.put(f'/api/projects/{pid}', json=doc).status_code == 200
+    assert client.get(f'/api/projects/{pid}/export.csv').status_code == 422
+    assert client.post(f'/api/projects/{pid}/prefill', json={'coef': 0.9, 'step': 5}).status_code == 200
+    r = client.get(f'/api/projects/{pid}/export.csv')
+    assert r.status_code == 200 and r.content.startswith(b'\xef\xbb\xbfSpot Name,Price,Description')
+    assert 'attachment' in r.headers['content-disposition']
+    # copie et suppression
+    cid = client.post('/api/projects', json={'name': 'Copie', 'from_id': pid}).json()['id']
+    assert client.get(f'/api/projects/{cid}').json()['doc']['name'] == 'Copie'
+    assert client.delete(f'/api/projects/{cid}').status_code == 200
+    assert client.get(f'/api/projects/{cid}').status_code == 404
+
+
+def test_validation(client):
+    pid = client.post('/api/projects', json={'name': 'v'}).json()['id']
+    doc = client.get(f'/api/projects/{pid}').json()['doc']
+    bad = dict(doc, lines=[{'product': 'update', 'format': 'inconnu', 'qty': 1, 'unit_price': 10}])
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+    bad = dict(doc, players={'nobody': {'spot': 'joueur'}})
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+    bad = dict(doc, players={'cooperflagg': {'spot': 'nimporte'}})
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+    bad = dict(doc, mode='autre')
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+
+
+def test_auth(tmp_path, monkeypatch):
+    monkeypatch.setenv('BUILDER_DB', str(tmp_path / 'a.db'))
+    monkeypatch.setenv('BUILDER_PASSWORD', 'secret-test')
+    monkeypatch.setenv('BUILDER_COOKIE_SECURE', '0')
+    import api.main as m
+    importlib.reload(m)
+    c = TestClient(m.app)
+    assert c.get('/api/health').status_code == 200              # santé publique
+    assert c.get('/api/projects').status_code == 401
+    assert c.post('/api/login', json={'password': 'faux'}).status_code == 401
+    assert c.post('/api/login', json={'password': 'secret-test'}).status_code == 200
+    assert c.get('/api/projects').status_code == 200
+    c.post('/api/logout')
+    assert c.get('/api/session').json()['authenticated'] is False
+
+
+def test_unknown_asset_is_404(client):
+    r = client.get('/assets/index-xxxx.css')
+    assert r.status_code == 404 and r.headers['cache-control'] == 'no-store'

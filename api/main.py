@@ -1,0 +1,288 @@
+"""API ShaksBreakBuilder: catalogue (cartes/sets/ventes figés dans data/), projets de break, vue calculée, export Whatnot."""
+import json
+import os
+import time
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel, Field, field_validator
+
+from core.compute import SPOTS, TYPES, Engine
+from core.export import build_spots, check, to_csv
+
+from . import auth
+from .store import Store
+
+ROOT = Path(__file__).resolve().parent.parent
+app = FastAPI(title='ShaksBreakBuilder', docs_url=None, redoc_url=None, openapi_url=None)
+
+CATALOG = json.loads((ROOT / 'data' / 'catalog.json').read_text())
+SALES = json.loads((ROOT / 'data' / 'sales.json').read_text())
+ENGINE = Engine(CATALOG, SALES)
+FORMATS = {p: {f['key'] for f in v['formats']} for p, v in CATALOG['products'].items()}
+SET_KEYS = {f"{s['product']}|{s['set']}" for s in CATALOG['sets']}
+SOURCE_IDS = {s['id'] for s in SALES['sources']}
+
+_store: Store | None = None
+
+
+def store() -> Store:
+    global _store
+    if _store is None:
+        _store = Store()
+    return _store
+
+
+# ----------------------------------------------------------------------------- modèles
+class Line(BaseModel):
+    product: str
+    format: str
+    qty: int = Field(ge=0, le=500)
+    unit_price: float = Field(ge=0, le=100000)
+
+    @field_validator('format')
+    @classmethod
+    def _fmt(cls, v, info):
+        p = info.data.get('product')
+        if p not in FORMATS or v not in FORMATS[p]:
+            raise ValueError(f'format inconnu pour {p}: {v}')
+        return v
+
+
+class PlayerOv(BaseModel):
+    spot: str | None = None
+    price: float | None = Field(default=None, ge=0, le=100000)
+
+    @field_validator('spot')
+    @classmethod
+    def _spot(cls, v):
+        if v is not None and v not in SPOTS:
+            raise ValueError('spot inconnu')
+        return v
+
+
+class TeamOv(BaseModel):
+    price: float | None = Field(default=None, ge=0, le=100000)
+
+
+class Doc(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    lines: list[Line] = Field(max_length=40)
+    sources: list[str]
+    mode: str = 'pdd'
+    start_price: float = Field(default=1.0, gt=0, le=10000)
+    threshold: float = Field(default=12.0, ge=0, le=100000)
+    set_types: dict[str, str] = {}
+    players: dict[str, PlayerOv] = {}
+    teams: dict[str, TeamOv] = {}
+
+    @field_validator('mode')
+    @classmethod
+    def _mode(cls, v):
+        if v not in ('pdd', 'fixe'):
+            raise ValueError('mode: pdd ou fixe')
+        return v
+
+    @field_validator('sources')
+    @classmethod
+    def _src(cls, v):
+        bad = [s for s in v if s not in SOURCE_IDS]
+        if bad:
+            raise ValueError(f'sources inconnues: {bad}')
+        return v
+
+    @field_validator('set_types')
+    @classmethod
+    def _st(cls, v):
+        for k, t in v.items():
+            if k not in SET_KEYS or t not in TYPES:
+                raise ValueError(f'type de set invalide: {k}={t}')
+        return v
+
+    @field_validator('players')
+    @classmethod
+    def _pl(cls, v):
+        bad = [k for k in v if k not in CATALOG['players']]
+        if bad:
+            raise ValueError(f'joueurs inconnus: {bad[:3]}')
+        return v
+
+    @field_validator('teams')
+    @classmethod
+    def _tm(cls, v):
+        bad = [k for k in v if k not in CATALOG['teams']]
+        if bad:
+            raise ValueError(f'équipes inconnues: {bad[:3]}')
+        return v
+
+
+class NewProject(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    from_id: str | None = None
+
+
+class Prefill(BaseModel):
+    coef: float = Field(default=1.0, gt=0, le=20)
+    step: float = Field(default=1.0, gt=0, le=1000)
+    only_missing: bool = True
+
+
+class Login(BaseModel):
+    password: str
+
+
+# ---------------------------------------------------------------------------- auth
+def require_auth(request: Request):
+    if auth.enabled() and not auth.valid_token(request.cookies.get(auth.COOKIE)):
+        raise HTTPException(401, 'connexion requise')
+
+
+@app.get('/api/health')
+def health():
+    return {'ok': True, 'players': len(CATALOG['players']), 'sales': len(SALES['sales'])}
+
+
+@app.get('/api/session')
+def session(request: Request):
+    return {'auth_required': auth.enabled(), 'authenticated': (not auth.enabled()) or auth.valid_token(request.cookies.get(auth.COOKIE))}
+
+
+@app.post('/api/login')
+def login(body: Login, response: Response):
+    if not auth.enabled():
+        return {'ok': True}
+    if not auth.check_password(body.password):
+        time.sleep(0.6)
+        raise HTTPException(401, 'mot de passe incorrect')
+    response.set_cookie(auth.COOKIE, auth.make_token(), max_age=auth.MAX_AGE, httponly=True, samesite='lax',
+                        secure=os.environ.get('BUILDER_COOKIE_SECURE', '1') == '1')
+    return {'ok': True}
+
+
+@app.post('/api/logout')
+def logout(response: Response):
+    response.delete_cookie(auth.COOKIE)
+    return {'ok': True}
+
+
+# ------------------------------------------------------------------------- catalogue
+@app.get('/api/catalog', dependencies=[Depends(require_auth)])
+def catalog():
+    return {
+        'season': CATALOG['season'],
+        'products': CATALOG['products'],
+        'sets': [{k: s[k] for k in ('product', 'set', 'type', 'type_cardvaults', 'cards', 'groups', 'note')} for s in CATALOG['sets']],
+        'teams': CATALOG['teams'],
+        'default_break': CATALOG['default_break'],
+        'types': TYPES,
+    }
+
+
+# --------------------------------------------------------------------------- projets
+def _project(pid: str):
+    p = store().get(pid)
+    if not p:
+        raise HTTPException(404, 'projet introuvable')
+    return p
+
+
+@app.get('/api/projects', dependencies=[Depends(require_auth)])
+def projects():
+    return store().list()
+
+
+@app.post('/api/projects', dependencies=[Depends(require_auth)])
+def new_project(body: NewProject):
+    if body.from_id:
+        doc = _project(body.from_id)['doc']
+        doc['name'] = body.name
+    else:
+        doc = ENGINE.default_doc(body.name)
+    return {'id': store().create(body.name, doc)}
+
+
+@app.get('/api/projects/{pid}', dependencies=[Depends(require_auth)])
+def get_project(pid: str):
+    return _project(pid)
+
+
+@app.put('/api/projects/{pid}', dependencies=[Depends(require_auth)])
+def put_project(pid: str, doc: Doc):
+    _project(pid)
+    d = doc.model_dump()
+    # ne garder que les surcharges utiles (évite de grossir le document)
+    d['players'] = {k: {kk: vv for kk, vv in v.items() if vv is not None} for k, v in d['players'].items()}
+    d['players'] = {k: v for k, v in d['players'].items() if v}
+    d['teams'] = {k: v for k, v in d['teams'].items() if v.get('price') is not None}
+    store().save(pid, d)
+    return {'ok': True}
+
+
+@app.delete('/api/projects/{pid}', dependencies=[Depends(require_auth)])
+def del_project(pid: str):
+    if not store().delete(pid):
+        raise HTTPException(404, 'projet introuvable')
+    return {'ok': True}
+
+
+@app.get('/api/projects/{pid}/view', dependencies=[Depends(require_auth)])
+def project_view(pid: str):
+    return ENGINE.view(_project(pid)['doc'])
+
+
+@app.get('/api/projects/{pid}/players/{key}', dependencies=[Depends(require_auth)])
+def player_detail(pid: str, key: str):
+    d = ENGINE.player_detail(_project(pid)['doc'], key)
+    if d is None:
+        raise HTTPException(404, 'joueur inconnu')
+    return d
+
+
+@app.post('/api/projects/{pid}/prefill', dependencies=[Depends(require_auth)])
+def prefill(pid: str, body: Prefill):
+    p = _project(pid)
+    new = ENGINE.prefill(p['doc'], coef=body.coef, step=body.step, only_missing=body.only_missing)
+    store().save(pid, new)
+    return {'ok': True}
+
+
+@app.get('/api/projects/{pid}/export', dependencies=[Depends(require_auth)])
+def export_json(pid: str):
+    view = ENGINE.view(_project(pid)['doc'])
+    spots = build_spots(view)
+    return {'spots': spots, 'issues': check(view, spots)}
+
+
+@app.get('/api/projects/{pid}/export.csv', dependencies=[Depends(require_auth)])
+def export_csv(pid: str, force: int = 0):
+    p = _project(pid)
+    view = ENGINE.view(p['doc'])
+    spots = build_spots(view)
+    errors = [i for i in check(view, spots) if i['level'] == 'error']
+    if errors and not force:
+        raise HTTPException(422, {'errors': errors})
+    fname = ''.join(c if c.isalnum() or c in '-_' else '-' for c in p['name']).strip('-') or 'break'
+    return Response(to_csv(view, spots), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="{fname}-whatnot.csv"'})
+
+
+# ---------------------------------------------------------------------------- front
+WEB = ROOT / 'web' / 'dist'
+
+
+@app.get('/{path:path}', include_in_schema=False)
+def spa(path: str):
+    if path.startswith('api/'):
+        raise HTTPException(404)
+    f = (WEB / path).resolve()
+    if path and f.is_file() and WEB in f.parents:
+        cache = 'public, max-age=31536000, immutable' if path.startswith('assets/') else 'no-cache'
+        return FileResponse(f, headers={'Cache-Control': cache})
+    # un fichier statique absent (pendant un déploiement) doit être une vraie 404, pas index.html (cache Cloudflare)
+    if path.startswith('assets/') or Path(path).suffix in ('.js', '.css', '.map', '.woff2'):
+        raise HTTPException(404, headers={'Cache-Control': 'no-store'})
+    index = WEB / 'index.html'
+    if not index.exists():
+        return PlainTextResponse('Front non construit (cd web && npm run build)', status_code=503)
+    return FileResponse(index, headers={'Cache-Control': 'no-cache'})
