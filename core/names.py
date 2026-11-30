@@ -7,6 +7,23 @@ ALIASES = {
     'konknuppel': 'konknueppel',
     'yanickonanniederhause': 'yaniconanniederhauser',
     'yanickonanniederhauser': 'yaniconanniederhauser',
+    # même joueur écrit autrement selon la checklist (ballon Under Wraps, ё cyrillique, suffixes Jr/Sr)
+    'ronholland': 'ronhollandii',
+    'ronaldhollandii': 'ronhollandii',
+    'pennyhardaway': 'anferneehardaway',
+    'bronnyjames': 'bronnyjamesjr',
+    'egordmin': 'egordemin',
+    'pjwashington': 'pjwashingtonjr',
+    'xaviertillman': 'xaviertillmansr',
+}
+
+# Lot de ballon Under Wraps écrit avec les seuls noms de famille (« Ewing/Billups/Divac/Nash/Howard »)
+SURNAME_ONLY = {
+    'ewing': 'Patrick Ewing',
+    'billups': 'Chauncey Billups',
+    'divac': 'Vlade Divac',
+    'nash': 'Steve Nash',
+    'howard': 'Dwight Howard',
 }
 
 

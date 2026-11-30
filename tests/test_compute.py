@@ -196,3 +196,14 @@ def test_deleted_group_falls_back(eng):
     d = eng.default_doc()
     d['players']['dylanharper'] = {'spot': 'groupe:g9'}             # groupe inexistant
     assert row(eng.view(d), 'Dylan Harper')['spot'] == 'joueur'
+
+
+def test_no_orphan_players_and_ballon_names_merged(eng):
+    """Régression: le lot de ballon « Ewing/Billups/Divac/Nash/Howard » ne doit pas créer de faux joueurs sans équipe."""
+    players = CAT['players']
+    assert [k for k, p in players.items() if not p['team']] == []
+    for short in ('nash', 'ewing', 'billups', 'divac', 'howard', 'ronholland', 'pennyhardaway', 'bronnyjames'):
+        assert short not in players
+    v = eng.view(eng.default_doc())
+    nash = row(v, 'Steve Nash')
+    assert nash['team'] == 'Phoenix Suns' and nash['cartes'] > 0 and nash['ballon']

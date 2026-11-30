@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core.names import fold, player_key, split_players  # noqa: E402
+from core.names import SURNAME_ONLY, fold, player_key, split_players  # noqa: E402
 
 RAW = ROOT / 'data' / 'raw'
 
@@ -192,8 +192,10 @@ def main():
                     b = ball[player_key(nm)]
                     b['duo'].append(parts[1 - i])
                     b['name'] = b['name'] or nm
+                    b['team'] = b['team'] or team   # équipe du ballon, utilisée seulement si les cartes n'en donnent pas
             elif len(parts) >= 3:
                 for nm in parts:
+                    nm = SURNAME_ONLY.get(fold(nm), nm)
                     b = ball[player_key(nm)]
                     b['groupe'].append(raw)
                     b['name'] = b['name'] or nm
@@ -227,6 +229,11 @@ def main():
             if b['groupe']: det.append('lot: ' + ' | '.join(sorted(set(b['groupe']))))
             ballon = {'type': kind, 'detail': ' ; '.join(det)}
         out_players[k] = {'name': pl['name'].most_common(1)[0][0], 'team': team, 'rookie': pl['rookie'], 'ballon': ballon}
+
+    # garde-fou: un joueur sans équipe ni carte est presque toujours un nom mal rapproché
+    orphans = [v['name'] for k, v in out_players.items() if not v['team']]
+    if orphans:
+        print('ATTENTION joueurs sans équipe (nom mal rapproché ?):', orphans)
 
     # « NBA/Multi-équipes » = lots de ballon sans équipe: pas une équipe pour un spot
     team_lots = {t: l for t, l in team_lots.items() if 'Multi' not in t}
