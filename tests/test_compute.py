@@ -350,3 +350,65 @@ def test_debut_only_flag(eng):
     d = eng.default_doc()
     d['lines'] = [ln for ln in d['lines'] if ln['product'] != 'update']        # sans Update, plus de carte Debut
     assert not [r for r in eng.view(d)['players'] if r['debut_only']]
+
+
+def _spots(eng, mut=None):
+    d = eng.default_doc()
+    for p in eng.view(d)['players']:                       # un break lisible: tous les joueurs actifs ont leur spot
+        if p['spot'] in ('joueur', 'equipe') and p['indicatif'] >= 5:
+            d['players'][p['key']] = {'spot': 'joueur'}
+    if mut:
+        mut(d['export_sort'])
+    v = eng.view(d)
+    return build_spots(v), v
+
+
+def test_export_sort_default_tiers_in_order(eng):
+    spots, v = _spots(eng)
+    seq = [s['tier'] for i, s in enumerate(spots) if i == 0 or spots[i - 1]['tier'] != s['tier']]
+    assert seq == ['petit', 'legende', 'rc', 'gros', 'star']            # un seul bloc par catégorie, dans l'ordre demandé
+    tier = {s['name'].split(' - ')[0].replace(' RC', ''): s['tier'] for s in spots if s['kind'] == 'joueur'}
+    assert tier['Cooper Flagg'] == 'star' and tier["Shaquille O'Neal"] == 'legende' and tier['Kon Knueppel'] == 'star'
+    assert spots[-1]['name'].startswith('Cooper Flagg')                  # la plus grosse star ferme le break
+    assert all(not s['tier_forced'] for s in spots)
+
+
+def test_export_sort_petits_by_team_with_team_spot_last(eng):
+    spots, _ = _spots(eng)
+    petits = [s for s in spots if s['tier'] == 'petit']
+    teams_seq = [s['team'] for i, s in enumerate(petits) if i == 0 or petits[i - 1]['team'] != s['team']]
+    assert teams_seq == sorted(teams_seq) and len(teams_seq) == len(set(teams_seq))   # un bloc par équipe, A -> Z
+    for t in set(teams_seq):
+        blk = [s for s in petits if s['team'] == t]
+        if any(s['kind'] == 'equipe' for s in blk):
+            assert blk[-1]['kind'] == 'equipe'                           # le spot équipe ferme le bloc de son équipe
+    spots_d, _ = _spots(eng, lambda c: c.update(team_spot='debut'))
+    blk = [s for s in spots_d if s['tier'] == 'petit' and s['team'] == 'Boston Celtics']
+    assert blk[0]['kind'] == 'equipe'
+
+
+def test_export_sort_reorder_override_and_modes(eng):
+    spots, _ = _spots(eng, lambda c: c.update(order=['star', 'gros', 'rc', 'legende', 'groupe', 'petit']))
+    assert spots[0]['tier'] == 'star' and spots[-1]['tier'] == 'petit'
+    ov = _spots(eng, lambda c: c['overrides'].update({'j:cooperflagg': 'petit'}))[0]
+    flagg = next(s for s in ov if s['key'] == 'cooperflagg')
+    assert flagg['tier'] == 'petit' and flagg['tier_forced'] and flagg['tier_auto'] == 'star'
+    part = _spots(eng, lambda c: c.update(team_spot='part'))[0]
+    assert [s['kind'] for s in part if s['tier'] == 'equipe'] and all(s['kind'] == 'equipe' for s in part if s['tier'] == 'equipe')
+    prix = _spots(eng, lambda c: c.update(mode='prix'))[0]
+    assert [s['rank'] for s in prix] == sorted(s['rank'] for s in prix)
+    desc = _spots(eng, lambda c: c['sort'].update(gros='prix_desc'))[0]
+    g = [s['rank'] for s in desc if s['tier'] == 'gros']
+    assert g == sorted(g, reverse=True)
+    # RC: petit RC vs gros RC selon le seuil
+    low = _spots(eng, lambda c: c.update(big_min=1000, rc_min=1000, star_min=100000))[0]
+    assert not [s for s in low if s['tier'] in ('gros', 'star')] and [s for s in low if s['tier'] == 'rc']
+    tiers_rc = {s['name'].split(' - ')[0].replace(' RC', ''): s['tier'] for s in _spots(eng)[0] if ' RC - ' in s['name']}
+    assert tiers_rc['Cooper Flagg'] == 'star' and tiers_rc['Kon Knueppel'] == 'star' and 'rc' in tiers_rc.values()
+
+
+def test_legends_use_exact_keys():
+    p = CAT['players']
+    assert p['garypayton']['legende'] and not p['garypaytonii']['legende']      # le fils n'est pas la légende
+    assert p['michaeljordan']['legende'] and p['dwighthoward']['legende'] and p['jalenrose']['legende']
+    assert not p['lebronjames']['legende'] and not p['cooperflagg']['legende']

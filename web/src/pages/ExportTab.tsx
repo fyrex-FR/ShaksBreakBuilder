@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, NAME_FORMAT_DEFAULT, type ExportSpot, type Issue, type NameFormat } from '../api'
+import { Fragment } from 'react'
+import { api, EXPORT_SORT_DEFAULT, NAME_FORMAT_DEFAULT, type ExportSort, type ExportSpot, type Issue, type NameFormat, type SortHow, type Tier, type TierInfo } from '../api'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1 } from '../lib'
-import { Badge, Button, Section, Select } from '../ui'
+import { Badge, Button, NumInput, Section, Select } from '../ui'
 
 type BoolKey = { [K in keyof NameFormat]: NameFormat[K] extends boolean ? K : never }[keyof NameFormat]
 
@@ -63,20 +64,86 @@ function NameFormatSection({ spots }: { spots: ExportSpot[] }) {
   )
 }
 
+const TIER_LABEL: Record<Tier, string> = {
+  petit: 'Petits et moyens', groupe: 'Groupes à toi', legende: 'Légendes', rc: 'RC petits et moyens', gros: 'Gros joueurs', star: 'Super stars et gros RC', equipe: 'Spots équipe',
+}
+const SORT_LABEL: Record<SortHow, string> = { equipe: 'Par équipe', prix: 'Prix croissant', prix_desc: 'Prix décroissant', alpha: 'A → Z' }
+
+function useSortCfg(): [ExportSort, (f: (c: ExportSort) => void) => void] {
+  const { doc, update } = useCtx()
+  const cfg: ExportSort = { ...EXPORT_SORT_DEFAULT, ...doc.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...doc.export_sort?.sort } }
+  const set = (f: (c: ExportSort) => void) => update(d => {
+    const c: ExportSort = { ...EXPORT_SORT_DEFAULT, ...d.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...d.export_sort?.sort }, order: [...(d.export_sort?.order ?? EXPORT_SORT_DEFAULT.order)], overrides: { ...d.export_sort?.overrides } }
+    f(c)
+    d.export_sort = c
+  })
+  return [cfg, set]
+}
+
+function SortSection({ tiers }: { tiers: TierInfo[] }) {
+  const [cfg, set] = useSortCfg()
+  const changed = JSON.stringify({ ...cfg, overrides: {} }) !== JSON.stringify({ ...EXPORT_SORT_DEFAULT })
+  const nOv = Object.keys(cfg.overrides).length
+  const move = (i: number, dir: -1 | 1) => set(c => { const o = c.order; const j = i + dir; if (j >= 0 && j < o.length) [o[i], o[j]] = [o[j], o[i]] })
+  const rule = (t: Tier) => {
+    switch (t) {
+      case 'petit': return <>Joueurs sous <NumInput label="Seuil gros joueur" value={cfg.big_min} width="w-16" suffix="€" onCommit={n => set(c => { c.big_min = n ?? 10 })} />, hors légendes et RC</>
+      case 'groupe': return <>Tes groupes (onglet Équipes et groupes)</>
+      case 'legende': return <>Hall of Fame et anciens joueurs retraités</>
+      case 'rc': return <>Rookies sous <NumInput label="Seuil gros RC" value={cfg.rc_min} width="w-16" suffix="€" onCommit={n => set(c => { c.rc_min = n ?? 30 })} /></>
+      case 'gros': return <>De {cfg.big_min} € à {cfg.star_min} €, hors RC</>
+      case 'star': return <>Dès <NumInput label="Seuil super star" value={cfg.star_min} width="w-16" suffix="€" onCommit={n => set(c => { c.star_min = n ?? 100 })} />, et les RC dès {cfg.rc_min} € (gros RC)</>
+      default: return <>Un spot par équipe, sans ses joueurs sortis</>
+    }
+  }
+  return (
+    <Section title="Ordre de passage" hint="Dans quel ordre les spots sont collés dans Whatnot (le dernier de la liste passe en dernier). Les catégories sont classées automatiquement; déplace-les avec les flèches, change le tri de chacune, ou corrige un spot dans l'aperçu plus bas."
+      right={(changed || nOv > 0) ? <Button variant="quiet" onClick={() => set(c => { Object.assign(c, JSON.parse(JSON.stringify(EXPORT_SORT_DEFAULT))) })}>Ordre conseillé</Button> : undefined}>
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
+        <span className="flex items-center gap-2">Trier par <Select label="Mode de tri" value={cfg.mode} className="w-52"
+          options={[{ value: 'tiers', label: 'Catégories (conseillé)' }, { value: 'prix', label: 'Prix croissant, sans catégories' }]} onChange={v => set(c => { c.mode = v })} /></span>
+        {cfg.mode === 'tiers' && <span className="flex items-center gap-2">Spot équipe <Select label="Place du spot équipe" value={cfg.team_spot} className="w-72"
+          options={[{ value: 'fin', label: 'À la fin du bloc de son équipe' }, { value: 'debut', label: 'Au début du bloc de son équipe' }, { value: 'part', label: 'Catégorie à part' }]} onChange={v => set(c => { c.team_spot = v })} /></span>}
+        {nOv > 0 && <span className="text-ink-soft">{nOv} spot{nOv > 1 ? 's' : ''} corrigé{nOv > 1 ? 's' : ''} à la main</span>}
+      </div>
+      {cfg.mode === 'tiers' && (
+        <ol className="grid gap-1.5">
+          {tiers.map((t, i) => (
+            <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded border border-line bg-bg px-3 py-2">
+              <span className="num w-5 text-ink-soft">{i + 1}</span>
+              <span className="flex gap-1">
+                <button aria-label={`Monter ${t.label}`} disabled={i === 0} onClick={() => move(i, -1)} className="h-8 w-8 rounded border border-line bg-surface font-bold hover:bg-tint disabled:opacity-30">↑</button>
+                <button aria-label={`Descendre ${t.label}`} disabled={i === tiers.length - 1} onClick={() => move(i, 1)} className="h-8 w-8 rounded border border-line bg-surface font-bold hover:bg-tint disabled:opacity-30">↓</button>
+              </span>
+              <span className="min-w-[11rem] font-bold">{TIER_LABEL[t.id]} <span className="num font-normal text-ink-soft">({t.n})</span></span>
+              <span className="flex min-w-[16rem] flex-1 flex-wrap items-center gap-1.5 text-[13px] text-ink-soft">{rule(t.id)}</span>
+              <Select label={`Tri de ${t.label}`} value={t.sort} className="h-9 w-40"
+                options={(Object.keys(SORT_LABEL) as SortHow[]).map(k => ({ value: k, label: SORT_LABEL[k] }))} onChange={v => set(c => { c.sort[t.id] = v })} />
+            </li>
+          ))}
+        </ol>
+      )}
+      {cfg.mode === 'prix' && <p className="text-[13px] text-ink-soft">Les spots passent du prix indicatif le plus bas au plus haut, sans regroupement.</p>}
+    </Section>
+  )
+}
+
 export default function ExportTab() {
   const { id, rev, doc, view } = useCtx()
-  const q = useQuery({ queryKey: ['export', id, rev], queryFn: () => api<{ spots: ExportSpot[]; issues: Issue[] }>(`/projects/${id}/export`) })
+  const q = useQuery({ queryKey: ['export', id, rev], queryFn: () => api<{ spots: ExportSpot[]; issues: Issue[]; tiers: TierInfo[]; config: ExportSort }>(`/projects/${id}/export`) })
   const spots = q.data?.spots ?? []
+  const tiers = q.data?.tiers ?? []
   const issues = q.data?.issues ?? []
   const errors = issues.filter(i => i.level === 'error')
   const warnings = issues.filter(i => i.level === 'warning')
   const fixe = doc.mode === 'fixe'
   const href = `/api/projects/${id}/export.csv`
+  const [cfg, setCfg] = useSortCfg()
 
   return (
     <div className="grid gap-5">
       <Section title="Fichier pour Whatnot"
-        hint="Trois colonnes (nom du spot, prix, description), prêtes à coller dans le tableur de spots personnalisés. Les spots sont classés du moins au plus désirable."
+        hint="Trois colonnes (nom du spot, prix, description), prêtes à coller dans le tableur de spots personnalisés. Ils sont classés dans l'ordre de passage choisi juste en dessous."
         right={errors.length === 0
           ? <a href={href} className="inline-flex h-10 items-center rounded bg-accent px-4 text-sm font-bold text-on-accent hover:bg-accent-strong">Télécharger le CSV ({spots.length} spots)</a>
           : <span className="inline-flex h-10 items-center rounded bg-tint px-4 text-sm font-bold text-ink-soft">Corrige les erreurs pour exporter</span>}>
@@ -100,28 +167,43 @@ export default function ExportTab() {
         )}
       </Section>
 
+      <SortSection tiers={tiers} />
+
       <NameFormatSection spots={spots} />
 
-      <Section title="Aperçu" hint="Ce qui sera collé dans Whatnot, dans cet ordre.">
+      <Section title="Aperçu" hint="Ce qui sera collé dans Whatnot, dans cet ordre. Tu peux changer la catégorie d'un spot avec le menu de sa ligne (en bleu quand tu l'as corrigée).">
         <div className="max-h-[60vh] overflow-auto">
           <table className="w-full min-w-[640px] border-separate border-spacing-0 text-[13px]">
             <thead><tr className="text-left text-xs text-ink-soft">
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">#</th>
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">Spot</th>
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 text-right font-normal">Prix</th>
+              {cfg.mode === 'tiers' && <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">Catégorie</th>}
               <th className="sticky top-0 border-b border-line bg-surface py-2 pl-3 font-normal">Description</th>
             </tr></thead>
             <tbody>
               {spots.map((s, i) => (
-                <tr key={`${s.kind}-${s.key}`} className="align-top">
+                <Fragment key={`${s.kind}-${s.key}`}>
+                {cfg.mode === 'tiers' && (i === 0 || spots[i - 1].tier !== s.tier) && (
+                  <tr><td colSpan={5} className="border-b border-line bg-tint px-2 py-1 text-xs font-bold uppercase tracking-wide text-ink-soft">{TIER_LABEL[s.tier]} · {spots.filter(x => x.tier === s.tier).length}</td></tr>
+                )}
+                <tr className="align-top">
                   <td className="num border-b border-line py-1.5 pr-2 text-ink-soft">{i + 1}</td>
                   <td className="border-b border-line py-1.5 pr-2">
                     {s.kind !== 'joueur' && <Badge>{s.kind === 'equipe' ? 'équipe' : 'groupe'}</Badge>} {s.name}
                     {s.name.length > 100 && <Badge tone="fixed">{s.name.length} car.</Badge>}
                   </td>
                   <td className={cx('num border-b border-line py-1.5 pr-2 text-right font-bold', s.missing_price && 'text-danger')}>{s.price == null ? 'manque' : eur1(s.price).replace(',0 ', ' ')}</td>
+                  {cfg.mode === 'tiers' && (
+                    <td className="border-b border-line py-1 pr-2">
+                      <Select label={`Catégorie de ${s.name}`} value={s.tier} className={cx('h-8 w-44 text-xs', s.tier_forced && 'border-accent bg-accent-fill')}
+                        options={[...cfg.order].map(t => ({ value: t, label: TIER_LABEL[t] + (t === s.tier_auto ? ' (auto)' : '') }))}
+                        onChange={v => setCfg(c => { if (v === s.tier_auto) delete c.overrides[s.ov_key]; else c.overrides[s.ov_key] = v })} />
+                    </td>
+                  )}
                   <td className="max-w-xs truncate border-b border-line py-1.5 pl-3 text-ink-soft" title={s.description}>{s.description}</td>
                 </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

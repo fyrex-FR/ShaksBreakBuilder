@@ -106,3 +106,19 @@ def test_prefill_scope_api(client):
     d = client.get(f'/api/projects/{pid}').json()['doc']
     assert len(d['teams']) == 30 and not d['players']
     assert client.post(f'/api/projects/{pid}/prefill', json={'scope': 'nimporte'}).status_code == 422
+
+
+def test_export_sort_api(client):
+    pid = client.post('/api/projects', json={'name': 'tri'}).json()['id']
+    doc = client.get(f'/api/projects/{pid}').json()['doc']
+    assert doc['export_sort']['order'][0] == 'petit'
+    bad = dict(doc, export_sort=dict(doc['export_sort'], order=['star', 'star']))
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+    bad = dict(doc, export_sort=dict(doc['export_sort'], overrides={'j:cooperflagg': 'dieu'}))
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+    ok = dict(doc, export_sort=dict(doc['export_sort'], order=['star', 'gros', 'rc', 'legende', 'groupe', 'petit'], overrides={'j:cooperflagg': 'petit'}))
+    assert client.put(f'/api/projects/{pid}', json=ok).status_code == 200
+    ex = client.get(f'/api/projects/{pid}/export').json()
+    assert ex['tiers'][0]['id'] == 'star' and ex['spots'][0]['tier'] == 'star'
+    flagg = next(s for s in ex['spots'] if s['key'] == 'cooperflagg')
+    assert flagg['tier'] == 'petit' and flagg['tier_forced']

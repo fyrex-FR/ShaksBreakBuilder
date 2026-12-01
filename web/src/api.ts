@@ -25,6 +25,7 @@ export interface Doc {
   teams: Record<string, { price?: number }>
   groups: Record<string, { name: string; price?: number }>
   name_format: NameFormat
+  export_sort: ExportSort
 }
 
 export interface Catalog {
@@ -69,7 +70,22 @@ export interface PlayerDetail {
   cards: { product: string; set: string; n: number; type: string; status: string; groups: string[] | null }[]
   sales: { source: string; kind: string; label: string; price: number; normalise: number; included: boolean }[]
 }
-export interface ExportSpot { kind: 'joueur' | 'equipe' | 'groupe'; key: string; name: string; description: string; price: number | null; rank: number; missing_price: boolean }
+export type Tier = 'petit' | 'groupe' | 'legende' | 'rc' | 'gros' | 'star' | 'equipe'
+export type SortHow = 'equipe' | 'prix' | 'prix_desc' | 'alpha'
+export interface ExportSort {
+  mode: 'tiers' | 'prix'; order: Tier[]; sort: Record<string, SortHow>; big_min: number; star_min: number; rc_min: number
+  team_spot: 'fin' | 'debut' | 'part'; overrides: Record<string, Tier>
+}
+export const EXPORT_SORT_DEFAULT: ExportSort = {
+  mode: 'tiers', order: ['petit', 'groupe', 'legende', 'rc', 'gros', 'star'],
+  sort: { petit: 'equipe', groupe: 'prix', legende: 'prix', rc: 'prix', gros: 'prix', star: 'prix', equipe: 'equipe' },
+  big_min: 10, star_min: 100, rc_min: 30, team_spot: 'fin', overrides: {},
+}
+export interface TierInfo { id: Tier; label: string; n: number; sort: SortHow }
+export interface ExportSpot {
+  kind: 'joueur' | 'equipe' | 'groupe'; key: string; name: string; description: string; price: number | null; rank: number; missing_price: boolean
+  team: string; tier: Tier; tier_auto: Tier; tier_forced: boolean; ov_key: string
+}
 export interface Issue { level: 'error' | 'warning'; code: string; spot: string; message: string }
 export interface ProjectItem { id: string; name: string; created_at: number; updated_at: number }
 

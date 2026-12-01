@@ -17,6 +17,36 @@ NEIGHBORS = 15
 DEBUT_SETS = {('update', 'NBA Debut Patch'), ('update', 'NBA Debut Patch Autographs')}
 DEFAULT_NO_MULT_BELOW = 3.0
 
+# Ordre de passage dans l'export Whatnot (réglable dans l'onglet Export)
+TIERS = ('petit', 'groupe', 'legende', 'rc', 'gros', 'star', 'equipe')
+TIER_LABELS = {
+    'petit': 'Petits et moyens', 'groupe': 'Groupes à toi', 'legende': 'Légendes', 'rc': 'RC petits et moyens',
+    'gros': 'Gros joueurs', 'star': 'Super stars et gros RC', 'equipe': 'Spots équipe',
+}
+EXPORT_SORT_DEFAULT = {
+    'mode': 'tiers',                                   # 'tiers' = par catégories | 'prix' = du moins au plus cher
+    'order': ['petit', 'groupe', 'legende', 'rc', 'gros', 'star'],   # 'equipe' s'y ajoute si team_spot = 'part'
+    'sort': {'petit': 'equipe', 'groupe': 'prix', 'legende': 'prix', 'rc': 'prix', 'gros': 'prix', 'star': 'prix', 'equipe': 'equipe'},
+    'big_min': 10.0,                                   # gros joueur (hors RC): prix indicatif >=
+    'rc_min': 30.0,                                    # gros RC: un rookie à partir de ce prix indicatif
+    'star_min': 100.0,                                 # super star: prix indicatif >=
+    'team_spot': 'fin',                                # 'fin' | 'debut' (dans le bloc de son équipe, parmi les petits) | 'part'
+    'overrides': {},                                   # clé de spot ('j:<joueur>', 'e:<équipe>', 'g:<groupe>') -> catégorie forcée
+}
+SORT_CHOICES = ('equipe', 'prix', 'prix_desc', 'alpha')
+
+
+def export_sort(doc: dict) -> dict:
+    out = {**EXPORT_SORT_DEFAULT, **(doc.get('export_sort') or {})}
+    out['sort'] = {**EXPORT_SORT_DEFAULT['sort'], **(out.get('sort') or {})}
+    order = [t for t in out['order'] if t in TIERS]
+    if out['team_spot'] == 'part' and 'equipe' not in order:
+        order.append('equipe')
+    if out['team_spot'] != 'part':
+        order = [t for t in order if t != 'equipe']
+    out['order'] = order + [t for t in EXPORT_SORT_DEFAULT['order'] if t not in order and t != 'equipe']
+    return out
+
 
 def scale_price(p: float, factor: float, no_mult_below: float) -> float:
     """Prix vendu ramené à la valeur du break.
@@ -105,6 +135,7 @@ class Engine:
             'teams': {},            # équipe -> {'price': nombre}
             'groups': {},           # id -> {'name': texte, 'price': nombre}: spots libres (joueurs de n'importe quelle équipe)
             'name_format': dict(NAME_FORMAT_DEFAULT),
+            'export_sort': copy.deepcopy(EXPORT_SORT_DEFAULT),
         }
 
     def normalize(self, doc: dict) -> dict:
@@ -112,6 +143,7 @@ class Engine:
         base = self.default_doc(doc.get('name', ''))
         out = {**{k: v for k, v in base.items() if k != 'lines'}, **doc}
         out['name_format'] = name_format(doc)
+        out['export_sort'] = export_sort(doc)
         return out
 
     # ----------------------------------------------------------------- statut des sets
@@ -182,7 +214,7 @@ class Engine:
                 'median_pyp': _med(pyp), 'sources': sorted({x[2] for x in pts}),
             }
             rows.append({
-                'key': k, 'name': pl['name'], 'team': pl['team'], 'rookie': pl['rookie'],
+                'key': k, 'name': pl['name'], 'team': pl['team'], 'rookie': pl['rookie'], 'legende': bool(pl.get('legende')),
                 'cartes': c['total'], 'base': c['base'], 'insert': c['insert'], 'case_hit': c['case_hit'],
                 'auto': c['auto'], 'memo': c['memo'], 'auto_memo': c['auto_memo'],
                 'sans_cote': sans_cote,
@@ -227,7 +259,7 @@ class Engine:
             'name': doc.get('name', ''),
             'break_value': round(value, 2),
             'formats': {p: sorted(f) for p, f in formats.items()},
-            'mode': mode, 'start_price': doc.get('start_price', 1.0), 'threshold': threshold, 'no_mult_below': nmb,
+            'mode': mode, 'start_price': doc.get('start_price', 1.0), 'threshold': threshold, 'no_mult_below': nmb, 'export_sort': export_sort(doc),
             'sources': [{'id': s['id'], 'name': s['name'], 'kind': s['kind'], 'composition': s['composition'],
                          'base': s['base'], 'n': s['n'], 'included': s['id'] in included} for s in self.sales_doc['sources']],
             'players': rows,

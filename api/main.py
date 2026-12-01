@@ -11,8 +11,8 @@ import re
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from core.compute import NAME_FORMAT_DEFAULT, SPOTS, TYPES, Engine
-from core.export import build_spots, check, to_csv
+from core.compute import EXPORT_SORT_DEFAULT, NAME_FORMAT_DEFAULT, SORT_CHOICES, SPOTS, TIERS, TYPES, Engine
+from core.export import build_spots, check, tier_summary, to_csv
 
 from . import auth
 from .store import Store
@@ -93,6 +93,39 @@ class NameFormat(BaseModel):
     agg_ballon: bool = NAME_FORMAT_DEFAULT['agg_ballon']
 
 
+class ExportSort(BaseModel):
+    mode: Literal['tiers', 'prix'] = EXPORT_SORT_DEFAULT['mode']
+    order: list[str] = Field(default=EXPORT_SORT_DEFAULT['order'], max_length=len(TIERS))
+    sort: dict[str, str] = EXPORT_SORT_DEFAULT['sort']
+    big_min: float = Field(default=EXPORT_SORT_DEFAULT['big_min'], ge=0, le=100000)
+    star_min: float = Field(default=EXPORT_SORT_DEFAULT['star_min'], ge=0, le=100000)
+    rc_min: float = Field(default=EXPORT_SORT_DEFAULT['rc_min'], ge=0, le=100000)
+    team_spot: Literal['fin', 'debut', 'part'] = EXPORT_SORT_DEFAULT['team_spot']
+    overrides: dict[str, str] = Field(default={}, max_length=700)
+
+    @field_validator('order')
+    @classmethod
+    def _order(cls, v):
+        if len(set(v)) != len(v) or any(t not in TIERS for t in v):
+            raise ValueError('ordre: catégories inconnues ou en double')
+        return v
+
+    @field_validator('sort')
+    @classmethod
+    def _sort(cls, v):
+        if any(k not in TIERS or h not in SORT_CHOICES for k, h in v.items()):
+            raise ValueError('tri invalide')
+        return v
+
+    @field_validator('overrides')
+    @classmethod
+    def _ov(cls, v):
+        for k, t in v.items():
+            if not re.fullmatch(r'[jeg]:.{1,80}', k) or t not in TIERS:
+                raise ValueError(f'correction de catégorie invalide: {k}={t}')
+        return v
+
+
 class Doc(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     lines: list[Line] = Field(max_length=40)
@@ -106,6 +139,7 @@ class Doc(BaseModel):
     teams: dict[str, TeamOv] = {}
     groups: dict[str, Group] = Field(default={}, max_length=60)
     name_format: NameFormat = NameFormat()
+    export_sort: ExportSort = ExportSort()
 
     @field_validator('groups')
     @classmethod
@@ -300,7 +334,7 @@ def prefill(pid: str, body: Prefill):
 def export_json(pid: str):
     view = ENGINE.view(_project(pid)['doc'])
     spots = build_spots(view)
-    return {'spots': spots, 'issues': check(view, spots)}
+    return {'spots': spots, 'issues': check(view, spots), 'tiers': tier_summary(view, spots), 'config': view['export_sort']}
 
 
 @app.get('/api/projects/{pid}/export.csv', dependencies=[Depends(require_auth)])

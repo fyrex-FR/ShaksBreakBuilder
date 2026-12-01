@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from core.legends import LEGENDS_EXTRA  # noqa: E402
 from core.names import KNOWN_OPEN, SURNAME_ONLY, audit_names, fold, loose_key, player_key, split_players  # noqa: E402
 
 RAW = ROOT / 'data' / 'raw'
@@ -225,6 +226,13 @@ def main():
             rookie_src['repli Topps'] += 1
     print('RC:', dict(rookie_src), '| total', sum(pl['rookie'] for pl in players.values()))
 
+    # légendes: Hall of Fame (clé exacte: « Gary Payton II » n'est pas « Gary Payton ») + retraités reconnus
+    hof = json.load(open(ROOT / 'data' / 'legends-source' / 'HOF.json'))
+    legend_keys = {player_key(x['name']) for x in hof} | {player_key(n) for n in LEGENDS_EXTRA}
+    missing = sorted(n for n in LEGENDS_EXTRA if player_key(n) not in players)
+    if missing:
+        print('ATTENTION légendes absentes du catalogue (nom différent ?):', missing)
+
     out_players = {}
     for k, pl in players.items():
         team = ''
@@ -249,7 +257,8 @@ def main():
             if b['duo']: det.append('duo avec ' + ', '.join(sorted(set(b['duo']))))
             if b['groupe']: det.append('lot: ' + ' | '.join(sorted(set(b['groupe']))))
             ballon = {'type': kind, 'detail': ' ; '.join(det)}
-        out_players[k] = {'name': pl['name'].most_common(1)[0][0], 'team': team, 'rookie': pl['rookie'], 'ballon': ballon}
+        out_players[k] = {'name': pl['name'].most_common(1)[0][0], 'team': team, 'rookie': pl['rookie'], 'ballon': ballon,
+                          'legende': k in legend_keys}
 
     # garde-fou: typos probables dans les noms des checklists (YJaylon, banchero, ё cyrillique, noms presque identiques)
     all_names = {nm for a in analyze.values() for c in a['cards'] for nm in split_players(c['Player'])}
