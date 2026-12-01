@@ -107,3 +107,5 @@ export function Section({ title, hint, children, right }: { title: string; hint?
     </section>
   )
 }
+
+export const DEBUT_HINT = "Sa seule carte dans ce break est une NBA Debut Patch (Chrome Update): carte spéciale, il n'a rien d'autre à offrir."

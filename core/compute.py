@@ -13,6 +13,8 @@ TYPES = ['base', 'insert', 'case_hit', 'auto', 'memo', 'auto_memo']
 SPOTS = ('joueur', 'equipe', 'exclu')
 DEFAULT_THRESHOLD = 12.0
 NEIGHBORS = 15
+# cartes spéciales NBA Debut (Chrome Update): pour beaucoup de joueurs, c'est leur seule carte
+DEBUT_SETS = {('update', 'NBA Debut Patch'), ('update', 'NBA Debut Patch Autographs')}
 DEFAULT_NO_MULT_BELOW = 3.0
 
 
@@ -154,12 +156,15 @@ class Engine:
         for k, pl in self.cat['players'].items():
             c = Counter()
             sans_cote = 0
+            debut = 0
             par_produit = Counter()
             for p, st in self.cards_by_player.get(k, ()):
                 status, typ = set_info[(p, st)]
                 if status == 'oui':
                     c['total'] += 1
                     c[typ] += 1
+                    if (p, st) in DEBUT_SETS:
+                        debut += 1
                     par_produit[short[p]] += 1
                 elif status == 'sans_cote':
                     sans_cote += 1
@@ -181,6 +186,7 @@ class Engine:
                 'cartes': c['total'], 'base': c['base'], 'insert': c['insert'], 'case_hit': c['case_hit'],
                 'auto': c['auto'], 'memo': c['memo'], 'auto_memo': c['auto_memo'],
                 'sans_cote': sans_cote,
+                'debut': debut, 'debut_only': debut > 0 and debut == c['total'] and sans_cote == 0 and not (has_ball and pl['ballon'] and pl['ballon']['type']),
                 'par_produit': dict(par_produit),
                 'ballon': ballon['type'] if ballon else None, 'ballon_detail': ballon['detail'] if ballon else '',
                 'prix': prix,

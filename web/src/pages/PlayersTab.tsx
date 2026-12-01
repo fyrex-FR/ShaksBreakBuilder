@@ -5,7 +5,7 @@ import { applySpot, newGroupId } from '../assign'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1, int, norm } from '../lib'
 import PrefillBar from '../PrefillBar'
-import { Badge, Button, NumInput, Select } from '../ui'
+import { Badge, Button, DEBUT_HINT, NumInput, Select } from '../ui'
 
 type SortKey = 'indicatif' | 'name' | 'team' | 'cartes' | 'auto' | 'spot'
 const STATUS_LABEL: Record<string, string> = {
@@ -210,6 +210,7 @@ export default function PlayersTab() {
                         <span aria-hidden className="w-3 text-ink-soft">{open === r.key ? '▾' : '▸'}</span>
                         <span>{r.name}</span>
                         {r.rookie && <Badge tone="accent">RC</Badge>}
+                        {r.debut_only && <Badge tone="estimate" title={DEBUT_HINT}>Debut seul</Badge>}
                       </button>
                       </span>
                       {!r.team && <span className="ml-11 block text-[11px] text-danger">Équipe manquante</span>}

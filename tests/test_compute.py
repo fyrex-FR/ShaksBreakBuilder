@@ -336,3 +336,17 @@ def test_audit_names_catches_typos():
 def test_catalog_has_no_new_suspect_names():
     """Un nom suspect de plus dans les checklists (typo type « YJaylon ») fait échouer ce test: corriger la source ou l'alias."""
     assert CAT['name_warnings'] == []
+
+
+def test_debut_only_flag(eng):
+    """42 joueurs n'ont que la carte NBA Debut Patch (Chrome Update): signalés pour les laisser dans le spot équipe."""
+    v = eng.view(eng.default_doc())
+    only = {r['name'] for r in v['players'] if r['debut_only']}
+    assert len(only) == 42 and {'Moussa Cisse', 'Mohamed Diawara', 'Hunter Sallis'} <= only
+    assert not row(v, 'Cooper Flagg')['debut_only']
+    assert all(r['debut'] == r['cartes'] > 0 for r in v['players'] if r['debut_only'])
+    mixed = [r for r in v['players'] if r['debut'] and not r['debut_only']]
+    assert mixed and all(r['cartes'] > r['debut'] or r['ballon'] for r in mixed)
+    d = eng.default_doc()
+    d['lines'] = [ln for ln in d['lines'] if ln['product'] != 'update']        # sans Update, plus de carte Debut
+    assert not [r for r in eng.view(d)['players'] if r['debut_only']]

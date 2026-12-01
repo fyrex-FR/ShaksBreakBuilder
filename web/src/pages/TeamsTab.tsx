@@ -4,7 +4,7 @@ import { applySpot, newGroupId, removeGroup } from '../assign'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1 } from '../lib'
 import PrefillBar from '../PrefillBar'
-import { Badge, Button, NumInput, Section } from '../ui'
+import { Badge, Button, DEBUT_HINT, NumInput, Section } from '../ui'
 
 export default function TeamsTab() {
   const { doc, view, update } = useCtx()
@@ -99,11 +99,11 @@ export default function TeamsTab() {
                       {t.lots_ballon.length > 0 && <p className="mb-2 text-xs text-ink-soft">Lots ballon d'équipe: {t.lots_ballon.join(' · ')}</p>}
                       <div className="grid gap-4 md:grid-cols-2">
                         <div>
-                          <h3 className="display mb-1 text-lg font-semibold">Dans le spot équipe ({grouped.length})</h3>
+                          <h3 className="display mb-1 text-lg font-semibold">Dans le spot équipe ({grouped.length}){grouped.some(p => p.debut_only) && <span className="ml-2 text-xs font-normal text-ink-soft" title={DEBUT_HINT}>dont {grouped.filter(p => p.debut_only).length} Debut seul</span>}</h3>
                           <ul className="text-[13px]">
                             {grouped.map(p => (
                               <li key={p.key} className="flex items-center justify-between gap-2 border-t border-line py-1">
-                                <span>{p.name} <span className="num text-xs text-ink-soft">{p.cartes} cartes · {p.auto + p.auto_memo} auto</span></span>
+                                <span>{p.name} <span className="num text-xs text-ink-soft">{p.cartes} cartes · {p.auto + p.auto_memo} auto</span>{p.debut_only && <> <Badge tone="estimate" title={DEBUT_HINT}>Debut seul</Badge></>}</span>
                                 <span className="flex items-center gap-2"><span className="num text-ink-soft">{eur0(p.indicatif)}</span><Button variant="quiet" className="h-7" onClick={() => setSpot(p, 'joueur')}>Sortir en spot joueur</Button></span>
                               </li>
                             ))}
@@ -111,11 +111,11 @@ export default function TeamsTab() {
                           </ul>
                         </div>
                         <div>
-                          <h3 className="display mb-1 text-lg font-semibold">Spots joueur ({indiv.length})</h3>
+                          <h3 className="display mb-1 text-lg font-semibold">Spots joueur ({indiv.length}){indiv.some(p => p.debut_only) && <span className="ml-2 text-xs font-normal text-ink-soft" title={DEBUT_HINT}>dont {indiv.filter(p => p.debut_only).length} Debut seul</span>}</h3>
                           <ul className="text-[13px]">
                             {indiv.map(p => (
                               <li key={p.key} className="flex items-center justify-between gap-2 border-t border-line py-1">
-                                <span>{p.name}</span>
+                                <span>{p.name}{p.debut_only && <> <Badge tone="estimate" title={DEBUT_HINT}>Debut seul</Badge></>}</span>
                                 <span className="flex items-center gap-2"><span className="num text-ink-soft">{eur1(p.indicatif)}</span><Button variant="quiet" className="h-7" onClick={() => setSpot(p, 'equipe')}>Remettre dans l'équipe</Button></span>
                               </li>
                             ))}

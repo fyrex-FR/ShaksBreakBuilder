@@ -41,6 +41,7 @@ export interface PlayerRow {
   key: string; name: string; team: string; rookie: boolean
   cartes: number; base: number; insert: number; case_hit: number; auto: number; memo: number; auto_memo: number
   sans_cote: number
+  debut: number; debut_only: boolean
   par_produit: Record<string, number>
   ballon: 'nominatif' | 'duo' | 'groupe' | null; ballon_detail: string
   prix: Prix; indicatif: number | null; fiabilite: 'vendu' | 'peu' | 'estime'
