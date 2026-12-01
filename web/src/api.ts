@@ -28,9 +28,12 @@ export interface Doc {
   export_sort: ExportSort
 }
 
+export interface Sport { key: string; label: string; page_icon?: string }
+export interface SportProduct { id: string; product: string | null; label: string; year: string; cards: number; has_odds: boolean; imported: boolean; builtin: boolean }
+
 export interface Catalog {
   season: string
-  products: Record<string, { label: string; short: string; has_odds: boolean; formats: { key: string; label: string }[] }>
+  products: Record<string, { label: string; short: string; has_odds: boolean; sport?: string; year?: string; formats: { key: string; label: string }[] }>
   sets: { product: string; set: string; type: string; type_cardvaults: string; cards: number; groups: string[] | null; note: string }[]
   teams: string[]
   default_break: Line[]
@@ -45,7 +48,7 @@ export interface PlayerRow {
   debut: number; debut_only: boolean
   par_produit: Record<string, number>
   ballon: 'nominatif' | 'duo' | 'groupe' | null; ballon_detail: string
-  prix: Prix; indicatif: number | null; fiabilite: 'vendu' | 'peu' | 'estime'
+  prix: Prix; indicatif: number | null; fiabilite: 'vendu' | 'peu' | 'estime' | 'modele'; sales_ok?: boolean
   spot: SpotEff; spot_default: SpotEff; price: number | null; spot_name: string
 }
 export interface TeamRow {
@@ -60,7 +63,7 @@ export interface GroupRow {
 }
 export interface SourceRow { id: string; name: string; kind: 'pyp' | 'mixte'; composition: string; base: number; n: number; included: boolean }
 export interface View {
-  name: string; break_value: number; formats: Record<string, string[]>
+  name: string; break_value: number; formats: Record<string, string[]>; has_sales: boolean
   mode: 'pdd' | 'fixe'; start_price: number; threshold: number; no_mult_below: number
   sources: SourceRow[]; players: PlayerRow[]; teams: TeamRow[]; groups: GroupRow[]
   totals: { spots_joueurs: number; spots_equipes: number; spots_groupes: number; spots: number; indicatif_total: number; ratio_indicatif: number; fixed_total: number; ratio_fixe: number; sans_prix: number; a_classer: number }

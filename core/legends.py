@@ -17,3 +17,16 @@ LEGENDS_EXTRA = [
     'Nate McMillan', 'Richard Jefferson', 'Mo Williams', 'Ricky Davis', 'J.J. Barea', 'Ty Lawson', "Jermaine O'Neal", 'Norm Nixon',
     'Kenyon Martin Sr.', 'Evan Turner', 'Nene', 'Spencer Hawes', 'Doug Christie', 'Derrick Rose', 'Penny Hardaway',
 ]
+
+
+def legend_keys() -> set[str]:
+    """Clés joueur (basket) des légendes: Hall of Fame + LEGENDS_EXTRA."""
+    import json
+    from pathlib import Path
+
+    from .names import player_key
+    try:
+        hof = json.loads((Path(__file__).resolve().parent.parent / 'data' / 'legends-source' / 'HOF.json').read_text())
+    except (OSError, ValueError):
+        hof = []
+    return {player_key(x['name']) for x in hof} | {player_key(n) for n in LEGENDS_EXTRA}

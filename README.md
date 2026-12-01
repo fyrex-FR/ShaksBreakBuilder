@@ -36,3 +36,9 @@ Les ventes viennent de `data/sales-source/` (observations de PYP passés, sans a
 
 ## Déployer (non fait)
 Image unique (`Dockerfile`: build du front puis API qui le sert), port 8000, `/api/health`. Variables: `BUILDER_PASSWORD`, `BUILDER_SECRET`, volume persistant monté sur `/data` (base SQLite). Voir le skill `coolify-cloudflare-deploy`.
+
+## Tous les sports, toutes les boxes
+Un break démarre vide (« Nouveau break ») ou depuis le break NBA 2025-26. « Ajouter une box » liste les sports et les checklists de CardVaults; un produit inconnu est importé à la demande
+(`core/importer.py`: `/analyze`, cotes, rapprochement des sets, rookies; lecture seule) et rangé dans `<dossier de la base>/bundles/<checklist>.json` (volume `/data` en prod).
+`core/registry.py` fusionne les produits d'un break en catalogue et met le moteur en cache. Sans historique de ventes (autre sport que le basket), le prix indicatif vient d'un modèle sur les cartes
+(`MODEL_*` dans `core/compute.py`, fiabilité « modele »); les 7 produits NBA 25-26 gardent leurs données précalculées et leurs ventes.

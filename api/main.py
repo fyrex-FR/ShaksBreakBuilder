@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from core.compute import EXPORT_SORT_DEFAULT, NAME_FORMAT_DEFAULT, SORT_CHOICES, SPOTS, TIERS, TYPES, Engine
 from core.export import build_spots, check, tier_summary, to_csv
+from core.registry import Registry
 
 from . import auth
 from .store import Store
@@ -22,9 +23,9 @@ app = FastAPI(title='ShaksBreakBuilder', docs_url=None, redoc_url=None, openapi_
 
 CATALOG = json.loads((ROOT / 'data' / 'catalog.json').read_text())
 SALES = json.loads((ROOT / 'data' / 'sales.json').read_text())
-ENGINE = Engine(CATALOG, SALES)
-FORMATS = {p: {f['key'] for f in v['formats']} for p, v in CATALOG['products'].items()}
-SET_KEYS = {f"{s['product']}|{s['set']}" for s in CATALOG['sets']}
+ENGINE = Engine(CATALOG, SALES)   # sert à normaliser les documents; chaque projet est calculé par le moteur de ses produits (REGISTRY.engine_for)
+BUNDLES = Path(os.environ.get('BUILDER_BUNDLES') or Path(os.environ.get('BUILDER_DB') or ROOT / 'data' / 'builder.db').parent / 'bundles')
+REGISTRY = Registry(CATALOG, SALES, BUNDLES)
 SOURCE_IDS = {s['id'] for s in SALES['sources']}
 
 _store: Store | None = None
@@ -48,7 +49,8 @@ class Line(BaseModel):
     @classmethod
     def _fmt(cls, v, info):
         p = info.data.get('product')
-        if p not in FORMATS or v not in FORMATS[p]:
+        prod = REGISTRY.products().get(p)
+        if not prod or v not in {f['key'] for f in prod['formats']}:
             raise ValueError(f'format inconnu pour {p}: {v}')
         return v
 
@@ -182,15 +184,17 @@ class Doc(BaseModel):
     @field_validator('set_types')
     @classmethod
     def _st(cls, v):
+        set_keys = {f"{x['product']}|{x['set']}" for x in REGISTRY.sets()}
         for k, t in v.items():
-            if k not in SET_KEYS or t not in TYPES:
+            if k not in set_keys or t not in TYPES:
                 raise ValueError(f'type de set invalide: {k}={t}')
         return v
 
     @field_validator('players')
     @classmethod
     def _pl(cls, v):
-        bad = [k for k in v if k not in CATALOG['players']]
+        known = REGISTRY.all_players()
+        bad = [k for k in v if k not in known]
         if bad:
             raise ValueError(f'joueurs inconnus: {bad[:3]}')
         return v
@@ -198,7 +202,8 @@ class Doc(BaseModel):
     @field_validator('teams')
     @classmethod
     def _tm(cls, v):
-        bad = [k for k in v if k not in CATALOG['teams']]
+        known = REGISTRY.all_teams()
+        bad = [k for k in v if k not in known]
         if bad:
             raise ValueError(f'équipes inconnues: {bad[:3]}')
         return v
@@ -207,6 +212,12 @@ class Doc(BaseModel):
 class NewProject(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     from_id: str | None = None
+    template: Literal['nba', 'vide'] = 'nba'    # 'nba' = break de référence 2025-26 (5 374 €); 'vide' = aucune box, on choisit sport et produits
+
+
+class ImportProduct(BaseModel):
+    sport: str = Field(pattern=r'^[a-z0-9_]{2,20}$')
+    checklist_id: str = Field(min_length=4, max_length=140)
 
 
 class Prefill(BaseModel):
@@ -260,12 +271,44 @@ def logout(response: Response):
 def catalog():
     return {
         'season': CATALOG['season'],
-        'products': CATALOG['products'],
-        'sets': [{k: s[k] for k in ('product', 'set', 'type', 'type_cardvaults', 'cards', 'groups', 'note')} for s in CATALOG['sets']],
-        'teams': CATALOG['teams'],
+        'products': REGISTRY.products(),
+        'sets': [{k: s[k] for k in ('product', 'set', 'type', 'type_cardvaults', 'cards', 'groups', 'note')} for s in REGISTRY.sets()],
+        'teams': sorted(REGISTRY.all_teams()),
         'default_break': CATALOG['default_break'],
         'types': TYPES,
     }
+
+
+@app.get('/api/sports', dependencies=[Depends(require_auth)])
+def sports():
+    try:
+        return REGISTRY.sports()
+    except Exception as e:
+        raise HTTPException(502, f'CardVaults indisponible: {e}')
+
+
+@app.get('/api/sports/{sport}/products', dependencies=[Depends(require_auth)])
+def sport_products(sport: str):
+    try:
+        return REGISTRY.sport_products(sport)
+    except KeyError:
+        raise HTTPException(404, 'sport inconnu')
+    except Exception as e:
+        raise HTTPException(502, f'CardVaults indisponible: {e}')
+
+
+@app.post('/api/products/import', dependencies=[Depends(require_auth)])
+def import_product(body: ImportProduct):
+    """Importe une checklist CardVaults (lecture seule) pour pouvoir l'ajouter à un break."""
+    try:
+        pid = REGISTRY.import_product(body.sport, body.checklist_id)
+    except KeyError:
+        raise HTTPException(404, 'checklist inconnue pour ce sport')
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except Exception as e:
+        raise HTTPException(502, f'Import impossible: {e}')
+    return {'product': pid, **REGISTRY.products()[pid]}
 
 
 # --------------------------------------------------------------------------- projets
@@ -288,7 +331,7 @@ def new_project(body: NewProject):
         doc = _project(body.from_id)['doc']
         doc['name'] = body.name
     else:
-        doc = ENGINE.default_doc(body.name)
+        doc = ENGINE.default_doc(body.name, empty=body.template == 'vide')
     return {'id': store().create(body.name, doc)}
 
 
@@ -319,12 +362,14 @@ def del_project(pid: str):
 
 @app.get('/api/projects/{pid}/view', dependencies=[Depends(require_auth)])
 def project_view(pid: str):
-    return ENGINE.view(_project(pid)['doc'])
+    doc = _project(pid)['doc']
+    return REGISTRY.engine_for(doc).view(doc)
 
 
 @app.get('/api/projects/{pid}/players/{key}', dependencies=[Depends(require_auth)])
 def player_detail(pid: str, key: str):
-    d = ENGINE.player_detail(_project(pid)['doc'], key)
+    doc = _project(pid)['doc']
+    d = REGISTRY.engine_for(doc).player_detail(doc, key)
     if d is None:
         raise HTTPException(404, 'joueur inconnu')
     return d
@@ -333,14 +378,15 @@ def player_detail(pid: str, key: str):
 @app.post('/api/projects/{pid}/prefill', dependencies=[Depends(require_auth)])
 def prefill(pid: str, body: Prefill):
     p = _project(pid)
-    new = ENGINE.prefill(p['doc'], coef=body.coef, step=body.step, only_missing=body.only_missing, scope=body.scope, basis=body.basis)
+    new = REGISTRY.engine_for(p['doc']).prefill(p['doc'], coef=body.coef, step=body.step, only_missing=body.only_missing, scope=body.scope, basis=body.basis)
     store().save(pid, new)
     return {'ok': True}
 
 
 @app.get('/api/projects/{pid}/export', dependencies=[Depends(require_auth)])
 def export_json(pid: str):
-    view = ENGINE.view(_project(pid)['doc'])
+    doc = _project(pid)['doc']
+    view = REGISTRY.engine_for(doc).view(doc)
     spots = build_spots(view)
     return {'spots': spots, 'issues': check(view, spots), 'tiers': tier_summary(view, spots), 'config': view['export_sort']}
 
@@ -348,7 +394,7 @@ def export_json(pid: str):
 @app.get('/api/projects/{pid}/export.csv', dependencies=[Depends(require_auth)])
 def export_csv(pid: str, force: int = 0):
     p = _project(pid)
-    view = ENGINE.view(p['doc'])
+    view = REGISTRY.engine_for(p['doc']).view(p['doc'])
     spots = build_spots(view)
     errors = [i for i in check(view, spots) if i['level'] == 'error']
     if errors and not force:

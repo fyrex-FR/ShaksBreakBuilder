@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import AddBox from '../AddBox'
 import { useCtx } from '../ctx'
 import { cx, eur0, int } from '../lib'
 import { Badge, Button, NumInput, Section, Select } from '../ui'
@@ -9,9 +10,12 @@ const TYPE_LABEL: Record<string, string> = {
 
 export default function BreakTab() {
   const { doc, update, catalog, view } = useCtx()
-  const [setFilter, setSetFilter] = useState('chromeblack')
+  const [setFilterRaw, setSetFilter] = useState('')
   const [showSets, setShowSets] = useState(false)
   const products = Object.entries(catalog.products)
+  const inBreak = [...new Set(doc.lines.map(l => l.product))]
+  const setFilter = inBreak.includes(setFilterRaw) ? setFilterRaw : (inBreak[0] ?? 'chromeblack')
+  const labelOf = (_k: string, v: { label: string; year?: string }) => (v.year && !v.label.startsWith(v.year) ? `${v.label} (${v.year})` : v.label)
 
   const sets = useMemo(() => catalog.sets.filter(s => s.product === setFilter), [catalog.sets, setFilter])
   const total = doc.lines.reduce((a, l) => a + l.qty * l.unit_price, 0)
@@ -31,8 +35,8 @@ export default function BreakTab() {
                   return (
                     <tr key={i} className="border-t border-line align-top">
                       <td className="py-2 pr-2">
-                        <Select label="Produit" value={l.product} className="w-44"
-                          options={products.map(([k, v]) => ({ value: k, label: v.label }))}
+                        <Select label="Produit" value={l.product} className="w-64 max-w-full"
+                          options={products.map(([k, v]) => ({ value: k, label: labelOf(k, v) }))}
                           onChange={v => update(d => { d.lines[i].product = v; d.lines[i].format = catalog.products[v].formats[0].key })} />
                         {l.product === 'stadium' && <p className="mt-1 max-w-[16rem] text-[11px] text-ink-soft">Cotes Topps (PDF du 30/09/2026): le Mega ne contient ni Club Super ni Members Only.</p>}
                         {l.product === 'chromeblack' && <p className="mt-1 max-w-[16rem] text-[11px] text-ink-soft">Cotes Chrome Black = autos seulement.</p>}
@@ -61,7 +65,9 @@ export default function BreakTab() {
             </table>
           </div>
           <div className="mt-3">
-            <Button onClick={() => update(d => { d.lines.push({ product: 'update', format: 'hobby', qty: 1, unit_price: 0 }) })}>Ajouter une box</Button>
+            <AddBox catalog={catalog} onAdd={a => update(d => { d.lines.push({ product: a.product, format: a.format, qty: 1, unit_price: 0 }) })} />
+            {doc.lines.some(l => l.qty > 0 && l.unit_price === 0) && <p className="mt-2 text-[13px] text-estimate">Renseigne le prix de la box (colonne « Prix de la box »): il sert à ramener les prix à la taille de ton break.</p>}
+            {doc.lines.length === 0 && <p className="mt-2 text-[13px] text-ink-soft">Aucune box pour l'instant. Choisis un sport puis un produit ci-dessus.</p>}
           </div>
         </Section>
 
@@ -92,6 +98,11 @@ export default function BreakTab() {
       </div>
 
       <div className="grid content-start gap-5">
+        {view && !view.has_sales ? (
+          <Section title="Prix indicatifs" hint="Pas d'historique de ventes pour ces boxes.">
+            <p className="text-[13px]">Les prix indicatifs sont <b>estimés d'après les cartes</b> de chaque joueur (modèle calé sur les ventes de PYP NBA). Il ne connaît pas la notoriété: une star sort <b>sous-estimée</b>. Corrige à la main dans les onglets Joueurs et Équipes (prix fixes ou catégories) ou garde le départ à 1 €.</p>
+          </Section>
+        ) : (
         <Section title="Prix vendus pris en compte" hint="Les prix des joueurs viennent de breaks passés, ramenés à la valeur de ton break. Décoche une source pour la sortir du calcul.">
           <p className="mb-3 flex flex-wrap items-center gap-2 text-[13px]" title="Un spot vendu à 1-3 € est parti au plancher, sans enchères: il le serait dans un break de n'importe quelle taille. Seule la part du prix au-dessus du seuil est multipliée.">
             Sans multiplicateur jusqu'à <NumInput label="Seuil sans multiplicateur" value={doc.no_mult_below} width="w-16" suffix="€" onCommit={n => update(d => { d.no_mult_below = n ?? 3 })} />
@@ -113,11 +124,12 @@ export default function BreakTab() {
           </ul>
           <p className="mt-3 text-xs text-ink-soft">Échantillon réduit: 4 PYP complets et 4 breaks mixtes. Le nombre de ventes de chaque joueur est affiché dans l'onglet Joueurs.</p>
         </Section>
+        )}
 
         <Section title="Types de sets" hint="Avancé. Change le type d'un set si tu sais qu'il est mal classé: les compteurs de cartes se recalculent." right={<Button variant="quiet" onClick={() => setShowSets(s => !s)}>{showSets ? 'Masquer' : 'Afficher'}</Button>}>
           {showSets ? (
             <>
-              <Select label="Produit" value={setFilter} className="mb-3 w-48" options={products.map(([k, v]) => ({ value: k, label: v.label }))} onChange={setSetFilter} />
+              <Select label="Produit" value={setFilter} className="mb-3 w-48" options={products.filter(([k]) => inBreak.includes(k)).map(([k, v]) => ({ value: k, label: labelOf(k, v) }))} onChange={setSetFilter} />
               <div className="max-h-[420px] overflow-auto">
                 <table className="w-full text-[13px]">
                   <tbody>

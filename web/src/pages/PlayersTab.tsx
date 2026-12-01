@@ -137,7 +137,7 @@ export default function PlayersTab() {
         <input type="search" aria-label="Chercher un joueur" placeholder="Chercher un joueur" value={q} onChange={e => setQ(e.target.value)}
           className="h-9 w-56 rounded border border-line bg-surface px-3" />
         <Select label="Équipe" value={team} className="h-9 w-48" options={[{ value: '', label: 'Toutes les équipes' }, ...[...new Set(players.map(p => p.team).filter(Boolean))].sort().map(t => ({ value: t, label: t }))]} onChange={setTeam} />
-        <Select label="Fiabilité du prix" value={fiab} className="h-9" options={[{ value: '', label: 'Tous les prix' }, { value: 'vendu', label: 'Vendu (3+)' }, { value: 'peu', label: 'Peu de ventes' }, { value: 'estime', label: 'Estimé' }]} onChange={setFiab} />
+        <Select label="Fiabilité du prix" value={fiab} className="h-9" options={[{ value: '', label: 'Tous les prix' }, { value: 'vendu', label: 'Vendu (3+)' }, { value: 'peu', label: 'Peu de ventes' }, { value: 'estime', label: 'Estimé' }, { value: 'modele', label: 'Modèle (cartes)' }]} onChange={setFiab} />
         <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrer par spot">
           {([['', 'Tous', players.length], ['joueur', 'Joueur', counts.joueur], ['equipe', 'Équipe', counts.equipe], ['groupe', 'Groupe', counts.groupe], ['exclu', 'Exclu', counts.exclu], ['a_classer', 'À classer', counts.a_classer]] as const).map(([k, l, n]) => (
             ((k !== 'a_classer' && k !== 'groupe') || n > 0) && (
@@ -228,8 +228,8 @@ export default function PlayersTab() {
                     <td className="num hidden border-b border-line px-1.5 md:px-2 text-right md:table-cell" title={r.prix.n ? `moyenne ${eur1(r.prix.mean)} · min ${eur1(r.prix.min)} · max ${eur1(r.prix.max)} · ${r.prix.n_pyp} PYP complets` : 'Jamais vendu seul'}>
                       {r.prix.n ? <>{eur0(r.prix.median)} <span className="text-xs text-ink-soft">×{r.prix.n}</span></> : <span className="text-ink-soft/50">—</span>}
                     </td>
-                    <td className={cx('num border-b border-line px-1.5 md:px-2 text-right font-bold', r.fiabilite === 'estime' && 'text-estimate')} title={r.fiabilite === 'estime' ? 'Estimation d\'après le nombre de cartes' : r.fiabilite === 'peu' ? 'Moins de 3 ventes' : undefined}>
-                      {r.fiabilite === 'estime' && '~'}{eur0(r.indicatif)}
+                    <td className={cx('num border-b border-line px-1.5 md:px-2 text-right font-bold', (r.fiabilite === 'estime' || r.fiabilite === 'modele') && 'text-estimate')} title={r.fiabilite === 'estime' ? 'Estimation d\'après le nombre de cartes' : r.fiabilite === 'modele' ? 'Aucune vente connue: estimation d\'après les cartes seulement, la notoriété du joueur n\'est pas prise en compte' : r.fiabilite === 'peu' ? 'Moins de 3 ventes' : undefined}>
+                      {(r.fiabilite === 'estime' || r.fiabilite === 'modele') && '~'}{eur0(r.indicatif)}
                     </td>
                     <td className="border-b border-line px-1.5 md:px-2">
                       <Select label={`Spot de ${r.name}`} value={r.spot} className={cx('w-[4.5rem] md:w-24', manual?.spot && 'border-accent bg-accent-fill font-bold')}

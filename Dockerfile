@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY core ./core
 COPY api ./api
 COPY data/catalog.json data/sales.json ./data/
+COPY data/legends-source ./data/legends-source
 COPY --from=web /web/dist ./web/dist
 RUN useradd -r -u 10001 app && mkdir -p /data && chown -R app /app /data
 USER app

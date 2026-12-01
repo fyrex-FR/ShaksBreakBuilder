@@ -4,8 +4,11 @@ Fonctions pures: Engine(catalog, sales).view(doc) ne touche ni réseau ni base. 
 par l'utilisatrice (composition, sources de prix, mode, choix de spot, prix fixes).
 """
 import copy
+import json
+import math
 import statistics
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from .names import fold
 
@@ -87,8 +90,20 @@ NAME_FORMAT_DEFAULT = {
 CITY_PREFIXES = ('Los Angeles', 'San Antonio', 'Golden State', 'New York', 'New Orleans', 'Oklahoma City', 'Portland')
 
 
+def _nba_teams() -> frozenset:
+    try:
+        return frozenset(json.loads((Path(__file__).resolve().parent.parent / 'data' / 'catalog.json').read_text())['teams'])
+    except (OSError, ValueError, KeyError):
+        return frozenset()
+
+
+NBA_TEAMS = _nba_teams()
+
+
 def short_team(team: str) -> str:
-    """« Dallas Mavericks » -> « Mavericks », « Portland Trail Blazers » -> « Trail Blazers »."""
+    """« Dallas Mavericks » -> « Mavericks », « Portland Trail Blazers » -> « Trail Blazers ». Hors NBA, le nom est gardé tel quel."""
+    if NBA_TEAMS and team not in NBA_TEAMS:
+        return team
     for c in CITY_PREFIXES:
         if team.startswith(c + ' '):
             return team[len(c) + 1:]
@@ -98,6 +113,11 @@ def short_team(team: str) -> str:
 def name_format(doc: dict) -> dict:
     return {**NAME_FORMAT_DEFAULT, **(doc.get('name_format') or {})}
 DESC_MAX = 600
+# Prix indicatif d'un joueur sans vente connue (autre sport que le basket, ou produit sans historique).
+# prix / valeur du break = exp(A) * part^B, où part = poids des cartes du joueur / poids de toutes les cartes du break.
+# Calibré sur les 117 joueurs NBA qui ont 3+ ventes (R² 0,60 en log). Il ignore la notoriété: il sous-estime les stars.
+MODEL_WEIGHTS = {'base': 0.0, 'insert': 1.0, 'memo': 4.0, 'auto': 3.0, 'auto_memo': 3.0, 'case_hit': 20.0}
+MODEL_A, MODEL_B = 0.0263, 1.0748
 
 
 def _med(xs):
@@ -123,10 +143,10 @@ class Engine:
             self.shaks_spots.setdefault(fold(sp['team_label']), []).append(sp)
 
     # ------------------------------------------------------------------ doc
-    def default_doc(self, name='Break 2025-26'):
+    def default_doc(self, name='Break 2025-26', empty=False):
         return {
             'name': name,
-            'lines': copy.deepcopy(self.cat['default_break']),
+            'lines': [] if empty else copy.deepcopy(self.cat['default_break']),
             'sources': [s['id'] for s in self.sales_doc['sources']],
             'mode': 'pdd',          # 'pdd' = départ 1 € (enchère) | 'fixe' = prix fixe par spot
             'start_price': 1.0,
@@ -206,7 +226,7 @@ class Engine:
 
             # ventes -> prix ramenés à la valeur du break
             pts = [(scale_price(s['p'], value / self.sources[s['s']]['base'], nmb), s['p'], s['s'], self.sources[s['s']]['kind'], s['l'])
-                   for s in self.by_player_sales.get(k, ()) if s['s'] in included]
+                   for s in (self.by_player_sales.get(k, ()) if pl.get('sales_ok', True) else ()) if s['s'] in included]
             norm = [x[0] for x in pts]
             pyp = [x[0] for x in pts if x[3] == 'pyp']
             prix = {
@@ -216,7 +236,7 @@ class Engine:
                 'median_pyp': _med(pyp), 'sources': sorted({x[2] for x in pts}),
             }
             rows.append({
-                'key': k, 'name': pl['name'], 'team': pl['team'], 'rookie': pl['rookie'], 'legende': bool(pl.get('legende')),
+                'key': k, 'name': pl['name'], 'team': pl['team'], 'rookie': pl['rookie'], 'legende': bool(pl.get('legende')), 'sales_ok': pl.get('sales_ok', True),
                 'cartes': c['total'], 'base': c['base'], 'insert': c['insert'], 'case_hit': c['case_hit'],
                 'auto': c['auto'], 'memo': c['memo'], 'auto_memo': c['auto_memo'],
                 'sans_cote': sans_cote,
@@ -226,7 +246,7 @@ class Engine:
                 'prix': prix,
             })
 
-        self._indicatif(rows)
+        self._indicatif(rows, value)
         threshold = doc.get('threshold', DEFAULT_THRESHOLD)
         fmt = name_format(doc)
         groups_doc = doc.get('groups', {})
@@ -261,6 +281,7 @@ class Engine:
             'name': doc.get('name', ''),
             'break_value': round(value, 2),
             'formats': {p: sorted(f) for p, f in formats.items()},
+            'has_sales': any(r['sales_ok'] for r in rows),
             'mode': mode, 'start_price': doc.get('start_price', 1.0), 'threshold': threshold, 'no_mult_below': nmb, 'export_sort': export_sort(doc),
             'sources': [{'id': s['id'], 'name': s['name'], 'kind': s['kind'], 'composition': s['composition'],
                          'base': s['base'], 'n': s['n'], 'included': s['id'] in included} for s in self.sales_doc['sources']],
@@ -278,22 +299,31 @@ class Engine:
         }
 
     # --------------------------------------------------------------- prix indicatif
-    def _indicatif(self, rows):
+    def _indicatif(self, rows, value=1.0):
         for r in rows:
             r['_x'] = r['cartes'] + r['sans_cote']
         ref = [r for r in rows if r['prix']['n'] >= 1]
+        total_w = sum(self._weight(r) for r in rows) or 1.0
         for r in rows:
             n = r['prix']['n']
             if n >= 3:
                 r['indicatif'], r['fiabilite'] = r['prix']['median'], 'vendu'
             elif n >= 1:
                 r['indicatif'], r['fiabilite'] = r['prix']['median'], 'peu'
-            else:
+            elif ref and r['sales_ok']:
                 near = sorted(ref, key=lambda q: (abs(q['_x'] - r['_x']), q['name']))[:NEIGHBORS]
                 r['indicatif'] = _med([q['prix']['median'] for q in near])
                 r['fiabilite'] = 'estime'
+            else:
+                share = self._weight(r) / total_w
+                r['indicatif'] = round(max(1.0, value * math.exp(MODEL_A) * share ** MODEL_B), 1) if share > 0 else 1.0
+                r['fiabilite'] = 'modele'
         for r in rows:
             r.pop('_x', None)
+
+    @staticmethod
+    def _weight(r):
+        return sum(w * r[t] for t, w in MODEL_WEIGHTS.items())
 
     # -------------------------------------------------------------------- noms
     @staticmethod
