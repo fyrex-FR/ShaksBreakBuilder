@@ -6,6 +6,21 @@ import { cx, eur0, eur1 } from '../lib'
 import PrefillBar from '../PrefillBar'
 import { Badge, Button, DEBUT_HINT, NumInput, Section } from '../ui'
 
+/** Nom + contenu du joueur dans le break (cartes, autos, case hits, inserts, ballon), identique dans les deux listes du détail équipe. */
+function PlayerInfo({ p }: { p: PlayerRow }) {
+  const autos = p.auto + p.auto_memo
+  const bits = [`${p.cartes} cartes`, `${autos} auto`, p.case_hit > 0 && `${p.case_hit} CH`, p.insert > 0 && `${p.insert} ins`].filter(Boolean)
+  return (
+    <span>
+      {p.name}{' '}
+      <span className="num text-xs text-ink-soft">{bits.join(' · ')}</span>
+      {p.rookie && <> <Badge tone="accent">RC</Badge></>}
+      {p.ballon && <> <Badge tone="ok" title={p.ballon_detail}>{p.ballon === 'nominatif' ? 'Ballon' : p.ballon === 'duo' ? 'Ballon duo' : 'Ballon lot'}</Badge></>}
+      {p.debut_only && <> <Badge tone="estimate" title={DEBUT_HINT}>Debut seul</Badge></>}
+    </span>
+  )
+}
+
 export default function TeamsTab() {
   const { doc, view, update } = useCtx()
   const [open, setOpen] = useState<string | null>(null)
@@ -103,7 +118,7 @@ export default function TeamsTab() {
                           <ul className="text-[13px]">
                             {grouped.map(p => (
                               <li key={p.key} className="flex items-center justify-between gap-2 border-t border-line py-1">
-                                <span>{p.name} <span className="num text-xs text-ink-soft">{p.cartes} cartes · {p.auto + p.auto_memo} auto</span>{p.debut_only && <> <Badge tone="estimate" title={DEBUT_HINT}>Debut seul</Badge></>}</span>
+                                <PlayerInfo p={p} />
                                 <span className="flex items-center gap-2"><span className="num text-ink-soft">{eur0(p.indicatif)}</span><Button variant="quiet" className="h-7" onClick={() => setSpot(p, 'joueur')}>Sortir en spot joueur</Button></span>
                               </li>
                             ))}
@@ -115,7 +130,7 @@ export default function TeamsTab() {
                           <ul className="text-[13px]">
                             {indiv.map(p => (
                               <li key={p.key} className="flex items-center justify-between gap-2 border-t border-line py-1">
-                                <span>{p.name}{p.debut_only && <> <Badge tone="estimate" title={DEBUT_HINT}>Debut seul</Badge></>}</span>
+                                <PlayerInfo p={p} />
                                 <span className="flex items-center gap-2"><span className="num text-ink-soft">{eur1(p.indicatif)}</span><Button variant="quiet" className="h-7" onClick={() => setSpot(p, 'equipe')}>Remettre dans l'équipe</Button></span>
                               </li>
                             ))}
