@@ -98,9 +98,7 @@ def audit_names(names, distinct_ok=DISTINCT_OK):
 
 
 # Typos connues dans le master CardVaults, pas encore corrigées (à retirer d'ici quand elles le sont).
-# Le calcul n'en souffre pas (les clés sont repliées), sauf les paires de joueurs différents.
 KNOWN_OPEN = {
-    'Egor Dёmin', 'LeBron James / Lebron James', 'Paolo Banchero / Paolo banchero', 'Paolo banchero', 'Zach LaVine / Zach Lavine',
     # Net 2 Net NTN-29: le PDF Topps lui-même écrit « Jaylen Williams » pour un set de stars (Jalen Williams ?), à trancher
     'Jalen Williams / Jaylen Williams', 'Jaylen Williams / Jaylin Williams',
 }
