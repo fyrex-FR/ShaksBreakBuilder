@@ -15,7 +15,7 @@ from .compute import Engine
 from .legends import legend_keys
 
 SLUG = re.compile(r'[a-z0-9][a-z0-9-]{3,120}')
-INDEX_TTL = 6 * 3600
+INDEX_TTL = 300   # la liste des checklists change quand on en importe une dans CardVaults: cache court, et contourné à l'ouverture du sélecteur (fresh)
 NO_TEAM = 'Sans équipe'   # sujets sans équipe (ex. célébrités d'un Allen & Ginter): regroupés dans un spot « équipe » plutôt que laissés à classer
 
 
@@ -143,18 +143,18 @@ class Registry:
         self._index['_sports'] = (time.time(), out)
         return out
 
-    def _checklists(self, sport):
+    def _checklists(self, sport, fresh=False):
         hit = self._index.get(sport)
-        if hit and time.time() - hit[0] < INDEX_TTL:
+        if hit and not fresh and time.time() - hit[0] < INDEX_TTL:
             return hit[1]
         data = self.fetch(f'/sports/{sport}/checklists')
         self._index[sport] = (time.time(), data)
         return data
 
-    def sport_products(self, sport: str) -> list[dict]:
+    def sport_products(self, sport: str, fresh: bool = False) -> list[dict]:
         if sport not in {s['key'] for s in self.sports()}:
             raise KeyError(sport)
-        data = self._checklists(sport)
+        data = self._checklists(sport, fresh)
         try:
             odds = set(self.fetch(f'/odds/{sport}').get('checklist_ids', []))
         except Exception:

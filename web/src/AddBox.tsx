@@ -17,7 +17,7 @@ export default function AddBox({ catalog, onAdd }: { catalog: Catalog; onAdd: (a
   const [error, setError] = useState<string | null>(null)
 
   const sports = useQuery({ queryKey: ['sports'], queryFn: () => api<Sport[]>('/sports'), enabled: open, staleTime: 3_600_000 })
-  const prods = useQuery({ queryKey: ['sport-products', sport], queryFn: () => api<SportProduct[]>(`/sports/${sport}/products`), enabled: open, staleTime: 60_000 })
+  const prods = useQuery({ queryKey: ['sport-products', sport], queryFn: () => api<SportProduct[]>(`/sports/${sport}/products?fresh=1`), enabled: open, staleTime: 0 })
   const imp = useMutation({
     mutationFn: (p: SportProduct) => post<{ product: string; label: string; formats: { key: string }[] }>('/products/import', { sport, checklist_id: p.id }),
   })

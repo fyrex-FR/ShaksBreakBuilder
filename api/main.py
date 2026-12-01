@@ -288,9 +288,9 @@ def sports():
 
 
 @app.get('/api/sports/{sport}/products', dependencies=[Depends(require_auth)])
-def sport_products(sport: str):
+def sport_products(sport: str, fresh: int = 0):
     try:
-        return REGISTRY.sport_products(sport)
+        return REGISTRY.sport_products(sport, bool(fresh))
     except KeyError:
         raise HTTPException(404, 'sport inconnu')
     except Exception as e:

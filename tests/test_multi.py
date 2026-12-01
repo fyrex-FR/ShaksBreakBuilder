@@ -124,3 +124,20 @@ def test_mixed_sports_break_and_name_collisions(client):
     by = {r['name']: r for r in v['players']}
     assert by['Cooper Flagg']['fiabilite'] == 'vendu' and by['Alice Star']['fiabilite'] == 'modele'     # les ventes NBA ne s'appliquent qu'au basket
     assert v['has_sales']
+
+
+def test_product_list_sees_new_checklist_without_waiting_for_cache(client):
+    """Une checklist ajoutée dans CardVaults après la 1re lecture doit apparaître (fresh=1) sans attendre l'expiration du cache."""
+    assert len(client.get('/api/sports/soccer/products').json()) == 2
+    base = fake_fetch
+
+    def with_new(path, body=None, timeout=0):
+        out = base(path, body, timeout)
+        if path == '/sports/soccer/checklists':
+            out = dict(out, checklists=out['checklists'] + [{'checklist_id': 'nouveau-produit-soccer-checklist', 'year': '2025-26', 'rows': 9, 'display_name': '2025-26 Nouveau Produit Checklist'}])
+        return out
+    client.m.REGISTRY.fetch = with_new
+    assert len(client.get('/api/sports/soccer/products').json()) == 2                      # cache encore chaud
+    fresh = client.get('/api/sports/soccer/products?fresh=1').json()
+    assert len(fresh) == 3 and 'Nouveau Produit' in [p['label'] for p in fresh][0] + ''.join(p['label'] for p in fresh)
+    assert len(client.get('/api/sports/soccer/products').json()) == 3                      # le cache est rafraîchi pour la suite
