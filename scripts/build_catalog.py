@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core.names import SURNAME_ONLY, fold, loose_key, player_key, split_players  # noqa: E402
+from core.names import KNOWN_OPEN, SURNAME_ONLY, audit_names, fold, loose_key, player_key, split_players  # noqa: E402
 
 RAW = ROOT / 'data' / 'raw'
 SEASON = '2025-26'
@@ -251,6 +251,12 @@ def main():
             ballon = {'type': kind, 'detail': ' ; '.join(det)}
         out_players[k] = {'name': pl['name'].most_common(1)[0][0], 'team': team, 'rookie': pl['rookie'], 'ballon': ballon}
 
+    # garde-fou: typos probables dans les noms des checklists (YJaylon, banchero, ё cyrillique, noms presque identiques)
+    all_names = {nm for a in analyze.values() for c in a['cards'] for nm in split_players(c['Player'])}
+    name_warnings = [f'{n}: {why}' for n, why in audit_names(all_names) if n not in KNOWN_OPEN]
+    for w in name_warnings:
+        print('ATTENTION nom suspect:', w)
+
     # garde-fou: un joueur sans équipe ni carte est presque toujours un nom mal rapproché
     orphans = [v['name'] for k, v in out_players.items() if not v['team']]
     if orphans:
@@ -262,6 +268,7 @@ def main():
     catalog = {
         'version': 1,
         'season': SEASON,
+        'name_warnings': name_warnings,
         'products': {p: {'label': v[0], 'short': v[1], 'checklist': v[2], 'has_odds': v[3], 'formats': formats[p]} for p, v in PRODUCTS.items()},
         'sets': sets,
         'players': out_players,

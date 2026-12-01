@@ -322,3 +322,17 @@ def test_prefill_scopes_and_shaks_basis(eng):
     d['teams']['Boston Celtics'] = {'price': 123}
     assert eng.prefill(d, scope='equipes')['teams']['Boston Celtics']['price'] == 123
     assert eng.prefill(d, scope='equipes', only_missing=False)['teams']['Boston Celtics']['price'] != 123
+
+
+def test_audit_names_catches_typos():
+    from core.names import audit_names
+    found = dict(audit_names(['Jaylon Tyson', 'YJaylon Tyson', 'Paolo Banchero', 'Paolo banchero', 'Egor Dëmin', 'Egor Dёmin',
+                              'LeBron James', 'Lebron James', 'Steve Nash', 'Hugo Gonzalez', 'Hugo González']))
+    assert 'Jaylon Tyson / YJaylon Tyson' in found and 'YJaylon Tyson' in found
+    assert 'Paolo banchero' in found and 'LeBron James / Lebron James' in found and 'Egor Dёmin' in found
+    assert not [n for n in found if 'Steve Nash' in n or 'Gonz' in n]        # accents seuls: pas une typo
+
+
+def test_catalog_has_no_new_suspect_names():
+    """Un nom suspect de plus dans les checklists (typo type « YJaylon ») fait échouer ce test: corriger la source ou l'alias."""
+    assert CAT['name_warnings'] == []
