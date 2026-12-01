@@ -24,9 +24,10 @@ TIER_LABELS = {
     'gros': 'Gros joueurs', 'star': 'Super stars et gros RC', 'equipe': 'Spots équipe',
 }
 EXPORT_SORT_DEFAULT = {
-    'mode': 'tiers',                                   # 'tiers' = par catégories | 'prix' = du moins au plus cher
+    'mode': 'rythme',                                  # 'rythme' = catégories mélangées | 'tiers' = par blocs | 'prix' = du moins au plus cher
     'order': ['petit', 'groupe', 'legende', 'rc', 'gros', 'star'],   # 'equipe' s'y ajoute si team_spot = 'part'
     'sort': {'petit': 'equipe', 'groupe': 'prix', 'legende': 'prix', 'rc': 'prix', 'gros': 'prix', 'star': 'prix', 'equipe': 'equipe'},
+    'pace': {'petit': 6, 'groupe': 1, 'legende': 2, 'rc': 1, 'gros': 1, 'star': 0, 'equipe': 1},   # spots par tour (mode rythme); 0 = à la fin
     'big_min': 10.0,                                   # gros joueur (hors RC): prix indicatif >=
     'rc_min': 30.0,                                    # gros RC: un rookie à partir de ce prix indicatif
     'star_min': 100.0,                                 # super star: prix indicatif >=
@@ -39,6 +40,7 @@ SORT_CHOICES = ('equipe', 'prix', 'prix_desc', 'alpha')
 def export_sort(doc: dict) -> dict:
     out = {**EXPORT_SORT_DEFAULT, **(doc.get('export_sort') or {})}
     out['sort'] = {**EXPORT_SORT_DEFAULT['sort'], **(out.get('sort') or {})}
+    out['pace'] = {**EXPORT_SORT_DEFAULT['pace'], **(out.get('pace') or {})}
     order = [t for t in out['order'] if t in TIERS]
     if out['team_spot'] == 'part' and 'equipe' not in order:
         order.append('equipe')

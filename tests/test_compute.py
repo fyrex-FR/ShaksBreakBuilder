@@ -357,6 +357,7 @@ def _spots(eng, mut=None):
     for p in eng.view(d)['players']:                       # un break lisible: tous les joueurs actifs ont leur spot
         if p['spot'] in ('joueur', 'equipe') and p['indicatif'] >= 5:
             d['players'][p['key']] = {'spot': 'joueur'}
+    d['export_sort']['mode'] = 'tiers'                  # les tests de blocs partent du mode « par blocs »; le rythme a ses propres tests
     if mut:
         mut(d['export_sort'])
     v = eng.view(d)
@@ -412,3 +413,38 @@ def test_legends_use_exact_keys():
     assert p['garypayton']['legende'] and not p['garypaytonii']['legende']      # le fils n'est pas la légende
     assert p['michaeljordan']['legende'] and p['dwighthoward']['legende'] and p['jalenrose']['legende']
     assert not p['lebronjames']['legende'] and not p['cooperflagg']['legende']
+
+
+def test_export_rythme_default_mixes_categories_and_ends_with_stars(eng):
+    d = eng.default_doc()
+    for p in eng.view(d)['players']:
+        if p['spot'] in ('joueur', 'equipe') and p['indicatif'] >= 5:
+            d['players'][p['key']] = {'spot': 'joueur'}
+    assert d['export_sort']['mode'] == 'rythme'
+    spots = build_spots(eng.view(d))
+    seq = [s['tier'] for s in spots]
+    assert seq[-1] == 'star' and spots[-1]['name'].startswith('Cooper Flagg')
+    n_star = seq.count('star')
+    assert set(seq[-n_star:]) == {'star'}                        # les stars forment la finale
+    body = seq[:-n_star]
+    assert body[:6] == ['petit'] * 6 and body[6:8] == ['legende'] * 2   # un tour: 6 petits, 2 légendes, 1 RC, 1 gros
+    assert body[8] == 'rc' and body[9] == 'gros'
+    half = body[:len(body) // 2]
+    assert 'legende' in half and 'rc' in half and 'gros' in half  # les pics sont répartis, pas rejetés à la fin
+    # dans chaque catégorie l'ordre interne est conservé (prix croissant pour les légendes)
+    lg = [s['rank'] for s in spots if s['tier'] == 'legende']
+    assert lg == sorted(lg)
+
+
+def test_export_rythme_custom_pace_and_depletion(eng):
+    d = eng.default_doc()
+    for p in eng.view(d)['players']:
+        if p['spot'] in ('joueur', 'equipe') and p['indicatif'] >= 5:
+            d['players'][p['key']] = {'spot': 'joueur'}
+    d['export_sort']['pace'].update(petit=10, legende=1, rc=0, gros=0)
+    seq = [s['tier'] for s in build_spots(eng.view(d))]
+    assert seq[:11] == ['petit'] * 10 + ['legende']
+    assert seq.index('rc') > max(i for i, t in enumerate(seq) if t == 'legende')      # pace 0 = en finale, après les catégories du rythme
+    d['export_sort']['pace'].update(petit=1, legende=1, rc=1, gros=1, star=1)
+    seq2 = [s['tier'] for s in build_spots(eng.view(d))]
+    assert sorted(seq) == sorted(seq2)                                  # le rythme ne perd ni ne duplique aucun spot

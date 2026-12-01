@@ -116,9 +116,20 @@ def test_export_sort_api(client):
     assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
     bad = dict(doc, export_sort=dict(doc['export_sort'], overrides={'j:cooperflagg': 'dieu'}))
     assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
-    ok = dict(doc, export_sort=dict(doc['export_sort'], order=['star', 'gros', 'rc', 'legende', 'groupe', 'petit'], overrides={'j:cooperflagg': 'petit'}))
+    ok = dict(doc, export_sort=dict(doc['export_sort'], mode='tiers', order=['star', 'gros', 'rc', 'legende', 'groupe', 'petit'], overrides={'j:cooperflagg': 'petit'}))
     assert client.put(f'/api/projects/{pid}', json=ok).status_code == 200
     ex = client.get(f'/api/projects/{pid}/export').json()
     assert ex['tiers'][0]['id'] == 'star' and ex['spots'][0]['tier'] == 'star'
     flagg = next(s for s in ex['spots'] if s['key'] == 'cooperflagg')
     assert flagg['tier'] == 'petit' and flagg['tier_forced']
+
+
+def test_export_pace_api_validation(client):
+    pid = client.post('/api/projects', json={'name': 'rythme'}).json()['id']
+    doc = client.get(f'/api/projects/{pid}').json()['doc']
+    assert doc['export_sort']['mode'] == 'rythme' and doc['export_sort']['pace']['petit'] == 6
+    for bad in ({'petit': 99}, {'petit': -1}, {'dieu': 1}):
+        assert client.put(f'/api/projects/{pid}', json=dict(doc, export_sort=dict(doc['export_sort'], pace=bad))).status_code == 422
+    ok = dict(doc, export_sort=dict(doc['export_sort'], pace=dict(doc['export_sort']['pace'], petit=10, legende=1)))
+    assert client.put(f'/api/projects/{pid}', json=ok).status_code == 200
+    assert client.get(f'/api/projects/{pid}/export').json()['tiers'][0]['pace'] == 10

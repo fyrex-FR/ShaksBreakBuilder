@@ -94,7 +94,8 @@ class NameFormat(BaseModel):
 
 
 class ExportSort(BaseModel):
-    mode: Literal['tiers', 'prix'] = EXPORT_SORT_DEFAULT['mode']
+    mode: Literal['rythme', 'tiers', 'prix'] = EXPORT_SORT_DEFAULT['mode']
+    pace: dict[str, int] = EXPORT_SORT_DEFAULT['pace']
     order: list[str] = Field(default=EXPORT_SORT_DEFAULT['order'], max_length=len(TIERS))
     sort: dict[str, str] = EXPORT_SORT_DEFAULT['sort']
     big_min: float = Field(default=EXPORT_SORT_DEFAULT['big_min'], ge=0, le=100000)
@@ -115,6 +116,13 @@ class ExportSort(BaseModel):
     def _sort(cls, v):
         if any(k not in TIERS or h not in SORT_CHOICES for k, h in v.items()):
             raise ValueError('tri invalide')
+        return v
+
+    @field_validator('pace')
+    @classmethod
+    def _pace(cls, v):
+        if any(k not in TIERS or not 0 <= n <= 50 for k, n in v.items()):
+            raise ValueError('rythme invalide (0 à 50 spots par tour)')
         return v
 
     @field_validator('overrides')

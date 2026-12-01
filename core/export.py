@@ -50,21 +50,37 @@ def build_spots(view: dict) -> list[dict]:
     if cfg['mode'] == 'prix':
         spots.sort(key=lambda s: (s['rank'], s['name']))
         return spots
-    pos = {t: i for i, t in enumerate(cfg['order'])}
     team_edge = -1 if cfg['team_spot'] == 'debut' else 1
 
     def key(sp):
         how = cfg['sort'].get(sp['tier'], 'prix')
         if how == 'equipe':
             own = 0 if sp['kind'] == 'joueur' else team_edge        # le spot équipe ferme (ou ouvre) le bloc de son équipe
-            return (pos.get(sp['tier'], 99), sp['team'] or '\uffff', own, sp['rank'], sp['name'])
+            return (sp['team'] or '\uffff', own, sp['rank'], sp['name'])
         if how == 'prix_desc':
-            return (pos.get(sp['tier'], 99), '', 0, -sp['rank'], sp['name'])
+            return ('', 0, -sp['rank'], sp['name'])
         if how == 'alpha':
-            return (pos.get(sp['tier'], 99), '', 0, 0, sp['name'])
-        return (pos.get(sp['tier'], 99), '', 0, sp['rank'], sp['name'])
-    spots.sort(key=key)
-    return spots
+            return ('', 0, 0, sp['name'])
+        return ('', 0, sp['rank'], sp['name'])
+
+    by_tier = {t: sorted((sp for sp in spots if sp['tier'] == t), key=key) for t in cfg['order']}
+    out = []
+    if cfg['mode'] == 'tiers':
+        for t in cfg['order']:
+            out += by_tier[t]
+        return out
+    # rythme: à chaque tour, `pace[t]` spots de chaque catégorie (dans l'ordre choisi), jusqu'à épuisement; pace 0 = en finale
+    live = [t for t in cfg['order'] if cfg['pace'].get(t, 0) > 0]
+    queues = {t: list(by_tier[t]) for t in cfg['order']}
+    while any(queues[t] for t in live):
+        for t in live:
+            for _ in range(cfg['pace'][t]):
+                if queues[t]:
+                    out.append(queues[t].pop(0))
+    for t in cfg['order']:
+        if t not in live:
+            out += queues[t]
+    return out
 
 
 def tier_summary(view: dict, spots: list[dict]) -> list[dict]:
@@ -73,7 +89,7 @@ def tier_summary(view: dict, spots: list[dict]) -> list[dict]:
     counts = {}
     for sp in spots:
         counts[sp['tier']] = counts.get(sp['tier'], 0) + 1
-    return [{'id': t, 'label': TIER_LABELS[t], 'n': counts.get(t, 0), 'sort': cfg['sort'].get(t, 'prix')} for t in cfg['order']]
+    return [{'id': t, 'label': TIER_LABELS[t], 'n': counts.get(t, 0), 'sort': cfg['sort'].get(t, 'prix'), 'pace': cfg['pace'].get(t, 0)} for t in cfg['order']]
 
 
 def check(view: dict, spots: list[dict]) -> list[dict]:

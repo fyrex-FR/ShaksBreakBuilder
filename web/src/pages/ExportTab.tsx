@@ -67,6 +67,26 @@ function NameFormatSection({ spots }: { spots: ExportSpot[] }) {
 const TIER_LABEL: Record<Tier, string> = {
   petit: 'Petits et moyens', groupe: 'Groupes à toi', legende: 'Légendes', rc: 'RC petits et moyens', gros: 'Gros joueurs', star: 'Super stars et gros RC', equipe: 'Spots équipe',
 }
+const TIER_COLOR: Record<Tier, string> = {
+  petit: '#cbd5e1', groupe: '#a78bfa', legende: '#f59e0b', rc: '#38bdf8', gros: '#10b981', star: '#ef4444', equipe: '#64748b',
+}
+
+/** Une case par spot, colorée par catégorie, dans l'ordre de passage: on voit si le live vibre ou s'il traîne. */
+function Ribbon({ spots }: { spots: ExportSpot[] }) {
+  const used = [...new Set(spots.map(s => s.tier))]
+  return (
+    <div className="mt-4" aria-label="Ruban de l'ordre de passage">
+      <p className="mb-1 text-xs text-ink-soft">Ordre de passage, du premier au dernier spot</p>
+      <div className="flex flex-wrap gap-px" role="img" aria-label={`${spots.length} spots, du premier au dernier`}>
+        {spots.map((s, i) => <span key={`${s.kind}-${s.key}`} title={`${i + 1}. ${s.name}`} style={{ background: TIER_COLOR[s.tier] }} className="h-3.5 w-1.5 rounded-[1px]" />)}
+      </div>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
+        {used.map(t => <span key={t} className="flex items-center gap-1.5"><span style={{ background: TIER_COLOR[t] }} className="h-2.5 w-2.5 rounded-sm" />{TIER_LABEL[t]}</span>)}
+      </p>
+    </div>
+  )
+}
+
 const SORT_LABEL: Record<SortHow, string> = { equipe: 'Par équipe', prix: 'Prix croissant', prix_desc: 'Prix décroissant', alpha: 'A → Z' }
 
 function useSortCfg(): [ExportSort, (f: (c: ExportSort) => void) => void] {
@@ -80,10 +100,16 @@ function useSortCfg(): [ExportSort, (f: (c: ExportSort) => void) => void] {
   return [cfg, set]
 }
 
-function SortSection({ tiers }: { tiers: TierInfo[] }) {
+function SortSection({ tiers, spots }: { tiers: TierInfo[]; spots: ExportSpot[] }) {
   const [cfg, set] = useSortCfg()
   const changed = JSON.stringify({ ...cfg, overrides: {} }) !== JSON.stringify({ ...EXPORT_SORT_DEFAULT })
   const nOv = Object.keys(cfg.overrides).length
+  /** Règle le nombre de spots par tour pour que toutes les catégories (hors finale) finissent ensemble, sur des tours d'environ 10 spots. */
+  const spread = () => set(c => {
+    const live = tiers.filter(t => t.pace > 0 && t.n > 0)
+    const total = live.reduce((a, t) => a + t.n, 0) || 1
+    live.forEach(t => { c.pace[t.id] = Math.max(1, Math.round(t.n * 10 / total)) })
+  })
   const move = (i: number, dir: -1 | 1) => set(c => { const o = c.order; const j = i + dir; if (j >= 0 && j < o.length) [o[i], o[j]] = [o[j], o[i]] })
   const rule = (t: Tier) => {
     switch (t) {
@@ -100,23 +126,31 @@ function SortSection({ tiers }: { tiers: TierInfo[] }) {
     <Section title="Ordre de passage" hint="Dans quel ordre les spots sont collés dans Whatnot (le dernier de la liste passe en dernier). Les catégories sont classées automatiquement; déplace-les avec les flèches, change le tri de chacune, ou corrige un spot dans l'aperçu plus bas."
       right={(changed || nOv > 0) ? <Button variant="quiet" onClick={() => set(c => { Object.assign(c, JSON.parse(JSON.stringify(EXPORT_SORT_DEFAULT))) })}>Ordre conseillé</Button> : undefined}>
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
-        <span className="flex items-center gap-2">Trier par <Select label="Mode de tri" value={cfg.mode} className="w-52"
-          options={[{ value: 'tiers', label: 'Catégories (conseillé)' }, { value: 'prix', label: 'Prix croissant, sans catégories' }]} onChange={v => set(c => { c.mode = v })} /></span>
-        {cfg.mode === 'tiers' && <span className="flex items-center gap-2">Spot équipe <Select label="Place du spot équipe" value={cfg.team_spot} className="w-72"
+        <span className="flex items-center gap-2">Ordre <Select label="Mode de tri" value={cfg.mode} className="w-72"
+          options={[{ value: 'rythme', label: 'Rythme: catégories mélangées (conseillé)' }, { value: 'tiers', label: 'Par blocs: une catégorie après l\'autre' }, { value: 'prix', label: 'Prix croissant, sans catégories' }]} onChange={v => set(c => { c.mode = v })} /></span>
+        {cfg.mode === 'rythme' && <Button variant="secondary" onClick={spread}>Étaler (tout finit ensemble)</Button>}
+        {cfg.mode !== 'prix' && <span className="flex items-center gap-2">Spot équipe <Select label="Place du spot équipe" value={cfg.team_spot} className="w-72"
           options={[{ value: 'fin', label: 'À la fin du bloc de son équipe' }, { value: 'debut', label: 'Au début du bloc de son équipe' }, { value: 'part', label: 'Catégorie à part' }]} onChange={v => set(c => { c.team_spot = v })} /></span>}
         {nOv > 0 && <span className="text-ink-soft">{nOv} spot{nOv > 1 ? 's' : ''} corrigé{nOv > 1 ? 's' : ''} à la main</span>}
       </div>
-      {cfg.mode === 'tiers' && (
+      {cfg.mode !== 'prix' && (
         <ol className="grid gap-1.5">
           {tiers.map((t, i) => (
             <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded border border-line bg-bg px-3 py-2">
               <span className="num w-5 text-ink-soft">{i + 1}</span>
+              <span style={{ background: TIER_COLOR[t.id] }} className="h-3 w-3 shrink-0 rounded-sm" aria-hidden />
               <span className="flex gap-1">
                 <button aria-label={`Monter ${t.label}`} disabled={i === 0} onClick={() => move(i, -1)} className="h-8 w-8 rounded border border-line bg-surface font-bold hover:bg-tint disabled:opacity-30">↑</button>
                 <button aria-label={`Descendre ${t.label}`} disabled={i === tiers.length - 1} onClick={() => move(i, 1)} className="h-8 w-8 rounded border border-line bg-surface font-bold hover:bg-tint disabled:opacity-30">↓</button>
               </span>
               <span className="min-w-[11rem] font-bold">{TIER_LABEL[t.id]} <span className="num font-normal text-ink-soft">({t.n})</span></span>
               <span className="flex min-w-[16rem] flex-1 flex-wrap items-center gap-1.5 text-[13px] text-ink-soft">{rule(t.id)}</span>
+              {cfg.mode === 'rythme' && (
+                <span className="flex items-center gap-1.5 text-[13px]">
+                  <NumInput label={`Spots par tour, ${t.label}`} value={cfg.pace[t.id] ?? 0} width="w-14" onCommit={n => set(c => { c.pace[t.id] = Math.max(0, Math.min(50, Math.round(n ?? 0))) })} />
+                  <span className="text-ink-soft">{(cfg.pace[t.id] ?? 0) > 0 ? 'par tour' : 'à la fin'}</span>
+                </span>
+              )}
               <Select label={`Tri de ${t.label}`} value={t.sort} className="h-9 w-40"
                 options={(Object.keys(SORT_LABEL) as SortHow[]).map(k => ({ value: k, label: SORT_LABEL[k] }))} onChange={v => set(c => { c.sort[t.id] = v })} />
             </li>
@@ -124,6 +158,8 @@ function SortSection({ tiers }: { tiers: TierInfo[] }) {
         </ol>
       )}
       {cfg.mode === 'prix' && <p className="text-[13px] text-ink-soft">Les spots passent du prix indicatif le plus bas au plus haut, sans regroupement.</p>}
+      {cfg.mode === 'rythme' && <p className="mt-3 text-[13px] text-ink-soft">À chaque tour, chaque catégorie fait passer le nombre de spots indiqué (dans l'ordre de la liste), puis on recommence jusqu'à épuisement. Mets 0 pour qu'une catégorie passe en finale.</p>}
+      <Ribbon spots={spots} />
     </Section>
   )
 }
@@ -167,7 +203,7 @@ export default function ExportTab() {
         )}
       </Section>
 
-      <SortSection tiers={tiers} />
+      <SortSection tiers={tiers} spots={spots} />
 
       <NameFormatSection spots={spots} />
 
@@ -178,7 +214,7 @@ export default function ExportTab() {
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">#</th>
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">Spot</th>
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 text-right font-normal">Prix</th>
-              {cfg.mode === 'tiers' && <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">Catégorie</th>}
+              {cfg.mode !== 'prix' && <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">Catégorie</th>}
               <th className="sticky top-0 border-b border-line bg-surface py-2 pl-3 font-normal">Description</th>
             </tr></thead>
             <tbody>
@@ -188,13 +224,13 @@ export default function ExportTab() {
                   <tr><td colSpan={5} className="border-b border-line bg-tint px-2 py-1 text-xs font-bold uppercase tracking-wide text-ink-soft">{TIER_LABEL[s.tier]} · {spots.filter(x => x.tier === s.tier).length}</td></tr>
                 )}
                 <tr className="align-top">
-                  <td className="num border-b border-line py-1.5 pr-2 text-ink-soft">{i + 1}</td>
+                  <td className="num border-b border-line py-1.5 pr-2 text-ink-soft"><span style={{ background: TIER_COLOR[s.tier] }} className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm align-middle" aria-hidden />{i + 1}</td>
                   <td className="border-b border-line py-1.5 pr-2">
                     {s.kind !== 'joueur' && <Badge>{s.kind === 'equipe' ? 'équipe' : 'groupe'}</Badge>} {s.name}
                     {s.name.length > 100 && <Badge tone="fixed">{s.name.length} car.</Badge>}
                   </td>
                   <td className={cx('num border-b border-line py-1.5 pr-2 text-right font-bold', s.missing_price && 'text-danger')}>{s.price == null ? 'manque' : eur1(s.price).replace(',0 ', ' ')}</td>
-                  {cfg.mode === 'tiers' && (
+                  {cfg.mode !== 'prix' && (
                     <td className="border-b border-line py-1 pr-2">
                       <Select label={`Catégorie de ${s.name}`} value={s.tier} className={cx('h-8 w-44 text-xs', s.tier_forced && 'border-accent bg-accent-fill')}
                         options={[...cfg.order].map(t => ({ value: t, label: TIER_LABEL[t] + (t === s.tier_auto ? ' (auto)' : '') }))}

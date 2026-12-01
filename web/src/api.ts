@@ -73,15 +73,16 @@ export interface PlayerDetail {
 export type Tier = 'petit' | 'groupe' | 'legende' | 'rc' | 'gros' | 'star' | 'equipe'
 export type SortHow = 'equipe' | 'prix' | 'prix_desc' | 'alpha'
 export interface ExportSort {
-  mode: 'tiers' | 'prix'; order: Tier[]; sort: Record<string, SortHow>; big_min: number; star_min: number; rc_min: number
+  mode: 'rythme' | 'tiers' | 'prix'; order: Tier[]; sort: Record<string, SortHow>; pace: Record<string, number>; big_min: number; star_min: number; rc_min: number
   team_spot: 'fin' | 'debut' | 'part'; overrides: Record<string, Tier>
 }
 export const EXPORT_SORT_DEFAULT: ExportSort = {
-  mode: 'tiers', order: ['petit', 'groupe', 'legende', 'rc', 'gros', 'star'],
+  mode: 'rythme', order: ['petit', 'groupe', 'legende', 'rc', 'gros', 'star'],
   sort: { petit: 'equipe', groupe: 'prix', legende: 'prix', rc: 'prix', gros: 'prix', star: 'prix', equipe: 'equipe' },
+  pace: { petit: 6, groupe: 1, legende: 2, rc: 1, gros: 1, star: 0, equipe: 1 },
   big_min: 10, star_min: 100, rc_min: 30, team_spot: 'fin', overrides: {},
 }
-export interface TierInfo { id: Tier; label: string; n: number; sort: SortHow }
+export interface TierInfo { id: Tier; label: string; n: number; sort: SortHow; pace: number }
 export interface ExportSpot {
   kind: 'joueur' | 'equipe' | 'groupe'; key: string; name: string; description: string; price: number | null; rank: number; missing_price: boolean
   team: string; tier: Tier; tier_auto: Tier; tier_forced: boolean; ov_key: string
