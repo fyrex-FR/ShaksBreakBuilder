@@ -112,7 +112,7 @@ def test_nba_break_unchanged_by_registry(client):
     doc = m.ENGINE.default_doc('x')
     assert m.REGISTRY.engine_for(doc).view(doc) == m.ENGINE.view(doc)
     sub = dict(doc, lines=[ln for ln in doc['lines'] if ln['product'] != 'underwraps'])     # comme « Gros break dimanche » (sans la ligne ballon)
-    assert m.REGISTRY.engine_for(sub).view(sub) == m.ENGINE.view(sub) and len(m.ENGINE.view(sub)['players']) == 559
+    assert m.REGISTRY.engine_for(sub).view(sub) == m.ENGINE.view(sub) and len(m.ENGINE.view(sub)['players']) == 558
 
 
 def test_mixed_sports_break_and_name_collisions(client):

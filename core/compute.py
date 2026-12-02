@@ -10,7 +10,7 @@ import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .names import fold
+from .names import ALIASES, fold
 
 TYPES = ['base', 'insert', 'case_hit', 'auto', 'memo', 'auto_memo']
 SPOTS = ('joueur', 'equipe', 'exclu')
@@ -166,6 +166,12 @@ class Engine:
         out = {**{k: v for k, v in base.items() if k != 'lines'}, **doc}
         out['name_format'] = name_format(doc)
         out['export_sort'] = export_sort(doc)
+        # joueur fusionné depuis (alias): son choix de spot / prix passe sur la clé conservée, sans écraser un choix déjà fait dessus
+        players = dict(out.get('players') or {})
+        for old in [k for k in players if k in ALIASES and ALIASES[k] != k]:
+            ov = players.pop(old)
+            players.setdefault(ALIASES[old], ov)
+        out['players'] = players
         return out
 
     # ----------------------------------------------------------------- statut des sets

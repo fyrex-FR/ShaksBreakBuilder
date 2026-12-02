@@ -448,3 +448,26 @@ def test_export_rythme_custom_pace_and_depletion(eng):
     d['export_sort']['pace'].update(petit=1, legende=1, rc=1, gros=1, star=1)
     seq2 = [s['tier'] for s in build_spots(eng.view(d))]
     assert sorted(seq) == sorted(seq2)                                  # le rythme ne perd ni ne duplique aucun spot
+
+
+def test_audit_flags_first_name_variants_and_suffixes():
+    from core.names import audit_names
+    out = dict(audit_names(['Zed Quux', 'Zedrick Quux', 'Gary Payton', 'Gary Payton II', 'Wendell Carter', 'Wendell Carter Jr.', 'Jalen Williams', 'Jaylin Williams',
+                            'Joe Johnson', 'Tre Johnson III', 'Mark Williams', 'Mo Williams']))
+    assert 'Zed Quux / Zedrick Quux' in out and 'Wendell Carter / Wendell Carter Jr.' in out
+    assert not any('Payton' in k or 'Johnson' in k for k in out)            # paires validées / prénoms sans rapport: pas de faux positif
+    assert not any('Mark Williams' in k or 'Mo Williams' in k for k in out)
+
+
+def test_name_variants_are_merged_and_old_projects_migrate(eng):
+    from core.names import player_key
+    assert player_key('Alexandre Sarr') == player_key('Alex Sarr') == 'alexsarr'
+    assert 'alexandresarr' not in eng.cat['players'] and eng.cat['players']['alexsarr']['name'] == 'Alex Sarr'
+    d = eng.default_doc()
+    d['players'] = {'alexandresarr': {'spot': 'joueur', 'price': 12}, 'cooperflagg': {'spot': 'joueur'}}
+    n = eng.normalize(d)
+    assert n['players'] == {'alexsarr': {'spot': 'joueur', 'price': 12}, 'cooperflagg': {'spot': 'joueur'}}      # le choix suit le joueur fusionné
+    d['players']['alexsarr'] = {'spot': 'equipe'}
+    assert eng.normalize(d)['players']['alexsarr'] == {'spot': 'equipe'}                                         # un choix déjà fait sur la clé conservée gagne
+    sarr = [r for r in eng.view(n)['players'] if r['key'] == 'alexsarr'][0]
+    assert sarr['cartes'] >= 18
