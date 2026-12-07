@@ -113,7 +113,7 @@ export default function BreakTab() {
               <li key={s.id}>
                 <label className="flex cursor-pointer items-start gap-2 rounded p-1.5 hover:bg-tint">
                   <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--color-accent)]" checked={s.included}
-                    onChange={e => update(d => { d.sources = e.target.checked ? [...new Set([...d.sources, s.id])] : d.sources.filter(x => x !== s.id) })} />
+                    onChange={e => update(d => { const off = d.sources_off ?? []; d.sources_off = e.target.checked ? off.filter(x => x !== s.id) : [...new Set([...off, s.id])] })} />
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5 font-bold">{s.name} <Badge tone={s.kind === 'pyp' ? 'accent' : 'neutral'}>{s.kind === 'pyp' ? 'PYP complet' : 'mixte'}</Badge></span>
                     <span className="block text-xs text-ink-soft">{s.composition} · valeur {eur0(s.base)} · {int(s.n)} ventes</span>
@@ -122,7 +122,7 @@ export default function BreakTab() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-ink-soft">Échantillon réduit: 4 PYP complets et 4 breaks mixtes. Le nombre de ventes de chaque joueur est affiché dans l'onglet Joueurs.</p>
+          <p className="mt-3 text-xs text-ink-soft">{(() => { const p = view?.sources.filter(s => s.kind === 'pyp').length ?? 0; const m = (view?.sources.length ?? 0) - p; return `Sources de la saison de ton break: ${p} PYP complets${m ? ` et ${m} breaks mixtes` : ''}.` })()} Le nombre de ventes de chaque joueur est affiché dans l'onglet Joueurs.</p>
         </Section>
         )}
 

@@ -83,7 +83,7 @@ def test_prices_scale_with_break_value(eng):
 def test_source_toggle(eng):
     d = eng.default_doc()
     n_all = row(eng.view(d), 'Cooper Flagg')['prix']['n']
-    d['sources'] = ['Drew Hobby', 'Drew Value']
+    d['sources_off'] = [x for x in eng.applicable_sources(d) if x not in ('Drew Hobby', 'Drew Value')]
     r = row(eng.view(d), 'Cooper Flagg')
     assert r['prix']['n'] == 2 and r['prix']['n_pyp'] == 2 and n_all > 2
 
@@ -471,3 +471,21 @@ def test_name_variants_are_merged_and_old_projects_migrate(eng):
     assert eng.normalize(d)['players']['alexsarr'] == {'spot': 'equipe'}                                         # un choix déjà fait sur la clé conservée gagne
     sarr = [r for r in eng.view(n)['players'] if r['key'] == 'alexsarr'][0]
     assert sarr['cartes'] >= 18
+
+
+def test_sources_follow_season(eng):
+    """Un break 2026-27 se price sur les PYP 2026-27 (Flagship), pas sur Stadium/Five Star 2025-26."""
+    d = eng.default_doc()
+    assert all(eng.sources[x]['season'] == '2025-26' for x in eng.applicable_sources(d))
+    d['lines'] = [{'product': '2026-27-topps-nba-hoops-basketball-checklist', 'format': 'box', 'qty': 6, 'unit_price': 270.0}]
+    app = eng.applicable_sources(d)
+    assert app and all(eng.sources[x]['season'] == '2026-27' for x in app) and len(app) == 9
+    d['sources_off'] = [app[0]]
+    ids = [s['id'] for s in eng.view(d)['sources']]
+    assert ids == app and [s['included'] for s in eng.view(d)['sources']].count(False) == 1
+
+
+def test_old_doc_keeps_unchecked_sources(eng):
+    d = {'name': 'x', 'lines': [], 'sources': ['Drew Hobby']}
+    off = eng.normalize(d)['sources_off']
+    assert 'Drew Value' in off and 'Drew Hobby' not in off and not any('Flagship' in x for x in off)

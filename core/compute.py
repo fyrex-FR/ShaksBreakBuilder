@@ -6,6 +6,7 @@ par l'utilisatrice (composition, sources de prix, mode, choix de spot, prix fixe
 import copy
 import json
 import math
+import re
 import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -148,6 +149,7 @@ class Engine:
             'name': name,
             'lines': [] if empty else copy.deepcopy(self.cat['default_break']),
             'sources': [s['id'] for s in self.sales_doc['sources']],
+            'sources_off': [],
             'mode': 'pdd',          # 'pdd' = départ 1 € (enchère) | 'fixe' = prix fixe par spot
             'start_price': 1.0,
             'threshold': DEFAULT_THRESHOLD,
@@ -159,6 +161,19 @@ class Engine:
             'name_format': dict(NAME_FORMAT_DEFAULT),
             'export_sort': copy.deepcopy(EXPORT_SORT_DEFAULT),
         }
+
+    def seasons(self, lines) -> set:
+        """Saisons des produits du break: un id importé commence par son millésime (2026-27-...), les produits intégrés sont ceux du catalogue."""
+        out = set()
+        for ln in lines:
+            m = re.match(r'(\d{4}-\d{2})-', ln.get('product') or '')
+            out.add(m.group(1) if m else self.cat['season'])
+        return out or {self.cat['season']}
+
+    def applicable_sources(self, doc: dict) -> list:
+        """Sources de ventes de la saison du break (un break 2026-27 ne se price pas sur des PYP 2025-26; les mixtes de saisons restent possibles)."""
+        seasons = self.seasons(doc['lines'])
+        return [s['id'] for s in self.sales_doc['sources'] if s.get('season', self.cat['season']) in seasons]
 
     def normalize(self, doc: dict) -> dict:
         """Complète un document ancien avec les clés ajoutées depuis (groupes, format du nom)."""
@@ -172,6 +187,9 @@ class Engine:
             ov = players.pop(old)
             players.setdefault(ALIASES[old], ov)
         out['players'] = players
+        if 'sources_off' not in doc:   # anciens projets: seules les sources de l'époque (déjà connues) décochées restent décochées
+            known = [s['id'] for s in self.sales_doc['sources'] if s.get('season', '2025-26') == '2025-26']
+            out['sources_off'] = [x for x in known if x not in (doc.get('sources') or [])]
         return out
 
     # ----------------------------------------------------------------- statut des sets
@@ -210,7 +228,9 @@ class Engine:
             typ = doc['set_types'].get(f'{p}|{st}') or s['type']
             set_info[(p, st)] = (self.set_status(p, st, formats), typ)
 
-        included = [s for s in doc['sources'] if s in self.sources]
+        off = set(doc.get('sources_off') or [])
+        applicable = self.applicable_sources(doc)
+        included = [s for s in applicable if s not in off]
         nmb = doc.get('no_mult_below', DEFAULT_NO_MULT_BELOW)
         rows = []
         for k, pl in self.cat['players'].items():
@@ -290,7 +310,7 @@ class Engine:
             'has_sales': any(r['sales_ok'] for r in rows),
             'mode': mode, 'start_price': doc.get('start_price', 1.0), 'threshold': threshold, 'no_mult_below': nmb, 'export_sort': export_sort(doc),
             'sources': [{'id': s['id'], 'name': s['name'], 'kind': s['kind'], 'composition': s['composition'],
-                         'base': s['base'], 'n': s['n'], 'included': s['id'] in included} for s in self.sales_doc['sources']],
+                         'base': s['base'], 'n': s['n'], 'season': s.get('season'), 'included': s['id'] in included} for s in self.sales_doc['sources'] if s['id'] in applicable],
             'players': rows,
             'teams': teams,
             'groups': groups,
@@ -439,8 +459,9 @@ class Engine:
             typ = doc['set_types'].get(f'{p}|{st}') or self.sets[(p, st)]['type']
             out_cards.append({'product': self.cat['products'][p]['label'], 'set': st, 'n': n, 'type': typ,
                               'status': self.set_status(p, st, formats), 'groups': self.sets[(p, st)]['groups']})
+        included_ids = set(self.applicable_sources(doc)) - set(doc.get('sources_off') or [])
         sales = [{'source': self.sources[s['s']]['name'], 'kind': self.sources[s['s']]['kind'], 'label': s['l'], 'price': s['p'],
-                  'normalise': round(scale_price(s['p'], value / self.sources[s['s']]['base'], doc.get('no_mult_below', DEFAULT_NO_MULT_BELOW)), 1), 'included': s['s'] in doc['sources']}
+                  'normalise': round(scale_price(s['p'], value / self.sources[s['s']]['base'], doc.get('no_mult_below', DEFAULT_NO_MULT_BELOW)), 1), 'included': s['s'] in included_ids}
                  for s in self.by_player_sales.get(key, ())]
         return {'key': key, 'name': self.cat['players'][key]['name'], 'cards': out_cards, 'sales': sales}
 

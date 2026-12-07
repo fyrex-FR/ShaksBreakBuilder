@@ -139,7 +139,8 @@ class ExportSort(BaseModel):
 class Doc(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     lines: list[Line] = Field(max_length=40)
-    sources: list[str]
+    sources: list[str] = []
+    sources_off: list[str] = []   # sources de ventes décochées (les autres de la saison du break comptent)
     mode: str = 'pdd'
     start_price: float = Field(default=1.0, gt=0, le=10000)
     threshold: float = Field(default=12.0, ge=0, le=100000)
@@ -173,7 +174,7 @@ class Doc(BaseModel):
             raise ValueError('mode: pdd ou fixe')
         return v
 
-    @field_validator('sources')
+    @field_validator('sources', 'sources_off')
     @classmethod
     def _src(cls, v):
         bad = [s for s in v if s not in SOURCE_IDS]

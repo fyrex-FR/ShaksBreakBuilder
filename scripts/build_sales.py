@@ -73,13 +73,51 @@ for title, _t, price, _rc in spots:
         label = re.sub(r'-others$', '', title, flags=re.I).strip()
         team_spots.append({'spot': title, 'team_label': label.title(), 'p': float(price), 'others': title.upper().endswith('-OTHERS')})
 
+# --- Flagship 2026-27: PYP NBA complets (bilans BreakRadar, sans acheteur). Valeur des boxes = barème de référence BreakRadar
+# (hobby 199, jumbo 299, mega 69, value 36, hanger 19); compositions lues dans les titres/descriptions, jamais inventées.
+REF = dict(hobby=199.0, jumbo=299.0, mega=69.0, value=36.0, hanger=19.0)
+FLAG = {
+    'wn-6242301': ('Drew Flagship 6 jumbo (8/11)', 'Drew', 'PYP complet, 6 jumbo (1 case)', dict(jumbo=6)),
+    'wn-6301337': ('Drew Flagship 6 jumbo (11/11)', 'Drew', 'PYP complet, 6 jumbo (1 case)', dict(jumbo=6)),
+    'wn-6301571': ('Drew Flagship 12 hobby', 'Drew', 'PYP complet, 12 hobby (1 case)', dict(hobby=12)),
+    'wn-6369803': ('Drew Flagship 6 jumbo + 40 value', 'Drew', 'PYP complet, 6 jumbo + 40 value', dict(jumbo=6, value=40)),
+    'wn-6451201': ('Drew Flagship 40 mega', 'Drew', 'PYP complet, 40 mega (2 cases)', dict(mega=40)),
+    'wn-5718377': ('Lyxis Flagship 12 hobby', 'Lyxis', 'PYP complet, 12 hobby (1 case)', dict(hobby=12)),
+    'wn-5749993': ('Troisième Base Flagship 12 hobby', 'Troisième Base', 'PYP complet, 12 hobby (1 case)', dict(hobby=12)),
+    'wn-6311120': ('Shaks Flagship 41 boxes', 'Shaks', 'PYP complet, 6 hobby + 3 jumbo + 20 value + 12 hanger', dict(hobby=6, jumbo=3, value=20, hanger=12)),
+    'wn-6294616': ('King & Mamba Flagship case hanger', 'King & Mamba', 'PYP complet, case hanger (24 hangers, déduit du titre)', dict(hanger=24)),
+}
+
+
+def flag_name(t):
+    t = re.sub(r'^PYP\s*-\s*', '', t.strip())
+    t = re.split(r'\s+-\s+|\s+\(|\s+\+\s+', t)[0]
+    return re.sub(r'\s+RC$', '', t).strip()
+
+
+flag_unmatched = {}
+for line in open(SRC / 'flagship-2627.jsonl', encoding='utf-8'):
+    r = json.loads(line)
+    sid = FLAG[r['id']][0]
+    base = sum(REF[k] * n for k, n in FLAG[r['id']][3].items())
+    bases[sid] = base
+    SOURCES[sid] = dict(name=FLAG[r['id']][0], kind='pyp', composition=FLAG[r['id']][2], season='2026-27', break_id=r['id'])
+    for title, price in r['spots']:
+        nm = flag_name(title)
+        k = player_key(clean_sale_name(nm))
+        k = k if k in players else (resolve(nm) or k)
+        if k not in players:
+            flag_unmatched[nm] = flag_unmatched.get(nm, 0) + 1
+        sales.append({'k': k, 's': sid, 'p': float(price), 'l': title})
+
 out = {
-    'sources': [dict(id=sid, base=bases[sid], n=sum(1 for s in sales if s['s'] == sid), **meta) for sid, meta in SOURCES.items()],
+    'sources': [dict(id=sid, base=bases[sid], n=sum(1 for s in sales if s['s'] == sid), **{'season': '2025-26', **meta}) for sid, meta in SOURCES.items()],
     'sales': sales,
     'unmatched': unmatched,
     'shaks_team_spots': {'base': bases['Shaks Stadium demi-case'], 'spots': team_spots},
 }
 (ROOT / 'data' / 'sales.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
+print('Flagship non rapprochés (hors catalogue 25/26, rookies 26/27 ou équipes):', len(flag_unmatched), sorted(flag_unmatched)[:40])
 print('ventes:', len(sales), '| sources:', len(out['sources']), '| non rapprochées:', len(unmatched))
 for s in out['sources']:
     print(' ', s['id'], s['n'], s['base'])

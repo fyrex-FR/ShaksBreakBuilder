@@ -16,6 +16,7 @@ export interface Doc {
   name: string
   lines: Line[]
   sources: string[]
+  sources_off?: string[]
   mode: 'pdd' | 'fixe'
   start_price: number
   threshold: number
