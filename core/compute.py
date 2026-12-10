@@ -38,6 +38,7 @@ EXPORT_SORT_DEFAULT = {
     'team_spot': 'fin',                                # 'fin' | 'debut' (dans le bloc de son équipe, parmi les petits) | 'part'
     'overrides': {},                                   # clé de spot ('j:<joueur>', 'e:<équipe>', 'g:<groupe>') -> catégorie forcée
     'pins': {},                                        # clé de spot -> 'debut' | 'fin': passe en premier / en dernier de sa catégorie, quel que soit le tri
+    'start': {},                                       # mode rythme: catégorie -> n° du spot à partir duquel elle entre dans les tours (absent/0/1 = dès le début)
 }
 PINS = ('debut', 'fin')
 SORT_CHOICES = ('equipe', 'prix', 'prix_desc', 'alpha')
@@ -47,6 +48,7 @@ def export_sort(doc: dict) -> dict:
     out = {**EXPORT_SORT_DEFAULT, **(doc.get('export_sort') or {})}
     out['sort'] = {**EXPORT_SORT_DEFAULT['sort'], **(out.get('sort') or {})}
     out['pace'] = {**EXPORT_SORT_DEFAULT['pace'], **(out.get('pace') or {})}
+    out['start'] = {t: int(n) for t, n in (out.get('start') or {}).items() if t in TIERS and int(n or 0) > 1}
     order = [t for t in out['order'] if t in TIERS]
     if out['team_spot'] == 'part' and 'equipe' not in order:
         order.append('equipe')

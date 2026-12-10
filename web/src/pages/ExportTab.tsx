@@ -91,9 +91,9 @@ const SORT_LABEL: Record<SortHow, string> = { equipe: 'Par équipe', prix: 'Prix
 
 function useSortCfg(): [ExportSort, (f: (c: ExportSort) => void) => void] {
   const { doc, update } = useCtx()
-  const cfg: ExportSort = { ...EXPORT_SORT_DEFAULT, ...doc.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...doc.export_sort?.sort }, pins: { ...doc.export_sort?.pins } }
+  const cfg: ExportSort = { ...EXPORT_SORT_DEFAULT, ...doc.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...doc.export_sort?.sort }, pins: { ...doc.export_sort?.pins }, start: { ...doc.export_sort?.start } }
   const set = (f: (c: ExportSort) => void) => update(d => {
-    const c: ExportSort = { ...EXPORT_SORT_DEFAULT, ...d.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...d.export_sort?.sort }, order: [...(d.export_sort?.order ?? EXPORT_SORT_DEFAULT.order)], overrides: { ...d.export_sort?.overrides }, pins: { ...d.export_sort?.pins } }
+    const c: ExportSort = { ...EXPORT_SORT_DEFAULT, ...d.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...d.export_sort?.sort }, order: [...(d.export_sort?.order ?? EXPORT_SORT_DEFAULT.order)], overrides: { ...d.export_sort?.overrides }, pins: { ...d.export_sort?.pins }, start: { ...d.export_sort?.start } }
     f(c)
     d.export_sort = c
   })
@@ -105,11 +105,14 @@ function SortSection({ tiers, spots }: { tiers: TierInfo[]; spots: ExportSpot[] 
   const changed = JSON.stringify({ ...cfg, overrides: {}, pins: {} }) !== JSON.stringify({ ...EXPORT_SORT_DEFAULT })
   const nOv = Object.keys(cfg.overrides).length
   const nPin = Object.keys(cfg.pins).length
-  /** Règle le nombre de spots par tour pour que toutes les catégories (hors finale) finissent ensemble, sur des tours d'environ 10 spots. */
+  /** Règle le nombre de spots par tour pour que toutes les catégories (hors finale) finissent ensemble, sur des tours d'environ 10 spots.
+   *  Une catégorie qui n'entre qu'au spot N a moins de tours pour passer: elle en fait passer plus à chaque tour. */
   const spread = () => set(c => {
     const live = tiers.filter(t => t.pace > 0 && t.n > 0)
     const total = live.reduce((a, t) => a + t.n, 0) || 1
-    live.forEach(t => { c.pace[t.id] = Math.max(1, Math.round(t.n * 10 / total)) })
+    const win = (t: TierInfo) => Math.max(t.n, total - Math.max(0, (c.start[t.id] ?? 0) - 1))   // spots du live où la catégorie est présente
+    const rounds = live.reduce((a, t) => a + t.n * total / win(t), 0) / 10 || 1
+    live.forEach(t => { c.pace[t.id] = Math.max(1, Math.round(t.n * total / (rounds * win(t)))) })
   })
   const move = (i: number, dir: -1 | 1) => set(c => { const o = c.order; const j = i + dir; if (j >= 0 && j < o.length) [o[i], o[j]] = [o[j], o[i]] })
   const rule = (t: Tier) => {
@@ -152,6 +155,11 @@ function SortSection({ tiers, spots }: { tiers: TierInfo[]; spots: ExportSpot[] 
                 <span className="flex items-center gap-1.5 text-[13px]">
                   <NumInput label={`Spots par tour, ${t.label}`} value={cfg.pace[t.id] ?? 0} width="w-14" onCommit={n => set(c => { c.pace[t.id] = Math.max(0, Math.min(50, Math.round(n ?? 0))) })} />
                   <span className="text-ink-soft">{(cfg.pace[t.id] ?? 0) > 0 ? 'par tour' : 'à la fin'}</span>
+                  {(cfg.pace[t.id] ?? 0) > 0 && <>
+                    <span className="ml-2 text-ink-soft">dès le spot</span>
+                    <NumInput label={`Entrée dans les tours, ${t.label}`} value={cfg.start[t.id] ?? 1} width="w-16"
+                      onCommit={n => set(c => { const v = Math.round(n ?? 1); if (v > 1) c.start[t.id] = Math.min(5000, v); else delete c.start[t.id] })} />
+                  </>}
                 </span>
               )}
               <Select label={`Tri de ${t.label}`} value={t.sort} className="h-9 w-40"
@@ -161,7 +169,7 @@ function SortSection({ tiers, spots }: { tiers: TierInfo[]; spots: ExportSpot[] 
         </ol>
       )}
       {cfg.mode === 'prix' && <p className="text-[13px] text-ink-soft">Les spots passent du prix indicatif le plus bas au plus haut, sans regroupement.</p>}
-      {cfg.mode === 'rythme' && <p className="mt-3 text-[13px] text-ink-soft">À chaque tour, chaque catégorie fait passer le nombre de spots indiqué (dans l'ordre de la liste), puis on recommence jusqu'à épuisement. Mets 0 pour qu'une catégorie passe en finale.</p>}
+      {cfg.mode === 'rythme' && <p className="mt-3 text-[13px] text-ink-soft">À chaque tour, chaque catégorie fait passer le nombre de spots indiqué (dans l'ordre de la liste), puis on recommence jusqu'à épuisement. Mets 0 pour qu'une catégorie passe en finale. « Dès le spot » retarde l'entrée d'une catégorie (ex. les gros joueurs à partir du spot 150 sur {spots.length}); « Étaler » en tient compte.</p>}
       <Ribbon spots={spots} />
     </Section>
   )

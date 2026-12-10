@@ -106,6 +106,14 @@ class ExportSort(BaseModel):
     team_spot: Literal['fin', 'debut', 'part'] = EXPORT_SORT_DEFAULT['team_spot']
     overrides: dict[str, str] = Field(default={}, max_length=700)
     pins: dict[str, str] = Field(default={}, max_length=700)
+    start: dict[str, int] = {}
+
+    @field_validator('start')
+    @classmethod
+    def _start(cls, v):
+        if any(k not in TIERS or not 0 <= n <= 5000 for k, n in v.items()):
+            raise ValueError('départ de catégorie invalide (n° de spot de 0 à 5000)')
+        return v
 
     @field_validator('pins')
     @classmethod

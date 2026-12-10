@@ -139,4 +139,9 @@ def test_export_pace_api_validation(client):
         assert client.put(f'/api/projects/{pid}', json=dict(doc, export_sort=dict(doc['export_sort'], pace=bad))).status_code == 422
     ok = dict(doc, export_sort=dict(doc['export_sort'], pace=dict(doc['export_sort']['pace'], petit=10, legende=1)))
     assert client.put(f'/api/projects/{pid}', json=ok).status_code == 200
+    for bad in ({'gros': -1}, {'dieu': 10}, {'gros': 99999}):
+        assert client.put(f'/api/projects/{pid}', json=dict(ok, export_sort=dict(ok['export_sort'], start=bad))).status_code == 422
+    assert client.put(f'/api/projects/{pid}', json=dict(ok, export_sort=dict(ok['export_sort'], start={'gros': 40}))).status_code == 200
+    ex = client.get(f'/api/projects/{pid}/export').json()
+    assert next(t for t in ex['tiers'] if t['id'] == 'gros')['start'] == 40
     assert client.get(f'/api/projects/{pid}/export').json()['tiers'][0]['pace'] == 10

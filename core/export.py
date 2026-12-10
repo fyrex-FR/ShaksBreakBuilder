@@ -73,11 +73,18 @@ def build_spots(view: dict) -> list[dict]:
         for t in cfg['order']:
             out += by_tier[t]
         return out
-    # rythme: à chaque tour, `pace[t]` spots de chaque catégorie (dans l'ordre choisi), jusqu'à épuisement; pace 0 = en finale
+    # rythme: à chaque tour, `pace[t]` spots de chaque catégorie (dans l'ordre choisi), jusqu'à épuisement; pace 0 = en finale.
+    # `start[t]`: la catégorie n'entre dans les tours qu'à partir de ce n° de spot (si plus rien d'autre ne reste, elle entre plus tôt).
     live = [t for t in cfg['order'] if cfg['pace'].get(t, 0) > 0]
     queues = {t: list(by_tier[t]) for t in cfg['order']}
+    start = cfg.get('start') or {}
     while any(queues[t] for t in live):
+        ready = [t for t in live if queues[t] and start.get(t, 0) <= len(out) + 1]
+        if not ready:                                                   # tous les autres sont épuisés: la prochaine catégorie prévue entre tout de suite
+            ready = [min((t for t in live if queues[t]), key=lambda t: start.get(t, 0))]
         for t in live:
+            if t not in ready:
+                continue
             for _ in range(cfg['pace'][t]):
                 if queues[t]:
                     out.append(queues[t].pop(0))
@@ -93,7 +100,8 @@ def tier_summary(view: dict, spots: list[dict]) -> list[dict]:
     counts = {}
     for sp in spots:
         counts[sp['tier']] = counts.get(sp['tier'], 0) + 1
-    return [{'id': t, 'label': TIER_LABELS[t], 'n': counts.get(t, 0), 'sort': cfg['sort'].get(t, 'prix'), 'pace': cfg['pace'].get(t, 0)} for t in cfg['order']]
+    return [{'id': t, 'label': TIER_LABELS[t], 'n': counts.get(t, 0), 'sort': cfg['sort'].get(t, 'prix'), 'pace': cfg['pace'].get(t, 0),
+             'start': (cfg.get('start') or {}).get(t, 0)} for t in cfg['order']]
 
 
 def check(view: dict, spots: list[dict]) -> list[dict]:

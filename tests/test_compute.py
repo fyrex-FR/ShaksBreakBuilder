@@ -434,6 +434,30 @@ def test_export_pin_first_or_last_of_its_category(eng):
     assert [s['key'] for s in _spots(eng, lambda c: c.update(pins={'j:personne': 'fin', first['ov_key']: 'nimporte'}))[0]] == [s['key'] for s in base]
 
 
+def test_export_rythme_category_starts_later(eng):
+    """« Faire partir les gros plus tard »: une catégorie n'entre dans les tours qu'à partir du spot choisi."""
+    d = eng.default_doc()
+    for p in eng.view(d)['players']:
+        if p['spot'] in ('joueur', 'equipe') and p['indicatif'] >= 5:
+            d['players'][p['key']] = {'spot': 'joueur'}
+    base = build_spots(eng.view(d))
+    first_gros = next(i for i, s in enumerate(base) if s['tier'] == 'gros')
+    d['export_sort']['start'] = {'gros': 60}
+    spots = build_spots(eng.view(d))
+    seq = [s['tier'] for s in spots]
+    assert first_gros < 59 and seq.index('gros') >= 59                       # aucun gros avant le spot 60
+    assert sorted(s['key'] for s in spots) == sorted(s['key'] for s in base)  # rien de perdu ni de doublé
+    assert spots[-1]['tier'] == 'star'                                        # la finale ne bouge pas
+    # départ au-delà de la fin des autres catégories: la catégorie entre quand il ne reste qu'elle (pas de boucle infinie)
+    d['export_sort']['start'] = {'gros': 100000}
+    far = [s['tier'] for s in build_spots(eng.view(d))]
+    body = far[:len(far) - far.count('star')]
+    assert set(body[body.index('gros'):]) == {'gros'} and len(far) == len(seq)
+    # départ 0/1 = comportement d'avant
+    d['export_sort']['start'] = {'gros': 1}
+    assert [s['key'] for s in build_spots(eng.view(d))] == [s['key'] for s in base]
+
+
 def test_legends_use_exact_keys():
     p = CAT['players']
     assert p['garypayton']['legende'] and not p['garypaytonii']['legende']      # le fils n'est pas la légende
