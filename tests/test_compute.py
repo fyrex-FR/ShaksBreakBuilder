@@ -408,6 +408,32 @@ def test_export_sort_reorder_override_and_modes(eng):
     assert tiers_rc['Cooper Flagg'] == 'star' and tiers_rc['Kon Knueppel'] == 'star' and 'rc' in tiers_rc.values()
 
 
+def test_export_pin_first_or_last_of_its_category(eng):
+    """« Il passe dans les derniers de son groupe »: un spot placé en dernier sort de son rang dans le tri de sa catégorie, dans tous les modes."""
+    base = _spots(eng)[0]
+    petits = [s for s in base if s['tier'] == 'petit' and s['kind'] == 'joueur']
+    first = petits[0]                                           # premier joueur du tri par équipe
+    stars = [s for s in base if s['tier'] == 'star']
+    spots = _spots(eng, lambda c: c.update(pins={first['ov_key']: 'fin', stars[-1]['ov_key']: 'debut'}))[0]
+    p2 = [s for s in spots if s['tier'] == 'petit']
+    assert p2[-1]['key'] == first['key'] and p2[-1]['pin'] == 'fin'                 # dernier de sa catégorie malgré son équipe
+    base_p = [s['key'] for s in base if s['tier'] == 'petit' and s['key'] != first['key']]
+    assert [s['key'] for s in p2[:-1]] == base_p                                     # les autres gardent leur ordre
+    assert [s for s in spots if s['tier'] == 'star'][0]['key'] == stars[-1]['key']
+    assert sorted(s['key'] for s in spots) == sorted(s['key'] for s in base)        # rien de perdu ni de doublé
+    # plusieurs spots en dernier: entre eux, le tri de la catégorie (prix croissant)
+    two = _spots(eng, lambda c: c.update(pins={stars[-1]['ov_key']: 'fin', stars[0]['ov_key']: 'fin'}))[0]
+    assert [s['key'] for s in two if s['tier'] == 'star'][-2:] == [stars[0]['key'], stars[-1]['key']]
+    # mode rythme: le spot épinglé en dernier part dans le dernier tour des petits
+    ry = _spots(eng, lambda c: c.update(mode='rythme', pins={first['ov_key']: 'fin'}))[0]
+    assert [s for s in ry if s['tier'] == 'petit'][-1]['key'] == first['key']
+    # mode prix: en dernier de toute la liste
+    pr = _spots(eng, lambda c: c.update(mode='prix', pins={first['ov_key']: 'fin'}))[0]
+    assert pr[-1]['key'] == first['key']
+    # une clé inconnue ou une valeur fantaisiste ne casse rien
+    assert [s['key'] for s in _spots(eng, lambda c: c.update(pins={'j:personne': 'fin', first['ov_key']: 'nimporte'}))[0]] == [s['key'] for s in base]
+
+
 def test_legends_use_exact_keys():
     p = CAT['players']
     assert p['garypayton']['legende'] and not p['garypaytonii']['legende']      # le fils n'est pas la légende

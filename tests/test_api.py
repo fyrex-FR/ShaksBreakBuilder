@@ -122,6 +122,13 @@ def test_export_sort_api(client):
     assert ex['tiers'][0]['id'] == 'star' and ex['spots'][0]['tier'] == 'star'
     flagg = next(s for s in ex['spots'] if s['key'] == 'cooperflagg')
     assert flagg['tier'] == 'petit' and flagg['tier_forced']
+    bad = dict(ok, export_sort=dict(ok['export_sort'], pins={'j:cooperflagg': 'milieu'}))
+    assert client.put(f'/api/projects/{pid}', json=bad).status_code == 422
+    pinned = dict(ok, export_sort=dict(ok['export_sort'], pins={'j:cooperflagg': 'fin'}))
+    assert client.put(f'/api/projects/{pid}', json=pinned).status_code == 200
+    ex = client.get(f'/api/projects/{pid}/export').json()
+    last_petit = [s for s in ex['spots'] if s['tier'] == 'petit'][-1]
+    assert last_petit['key'] == 'cooperflagg' and last_petit['pin'] == 'fin'
 
 
 def test_export_pace_api_validation(client):

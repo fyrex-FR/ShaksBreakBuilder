@@ -37,7 +37,9 @@ EXPORT_SORT_DEFAULT = {
     'star_min': 100.0,                                 # super star: prix indicatif >=
     'team_spot': 'fin',                                # 'fin' | 'debut' (dans le bloc de son équipe, parmi les petits) | 'part'
     'overrides': {},                                   # clé de spot ('j:<joueur>', 'e:<équipe>', 'g:<groupe>') -> catégorie forcée
+    'pins': {},                                        # clé de spot -> 'debut' | 'fin': passe en premier / en dernier de sa catégorie, quel que soit le tri
 }
+PINS = ('debut', 'fin')
 SORT_CHOICES = ('equipe', 'prix', 'prix_desc', 'alpha')
 
 

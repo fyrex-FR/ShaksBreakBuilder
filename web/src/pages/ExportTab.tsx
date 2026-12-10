@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Fragment } from 'react'
-import { api, EXPORT_SORT_DEFAULT, NAME_FORMAT_DEFAULT, type ExportSort, type ExportSpot, type Issue, type NameFormat, type SortHow, type Tier, type TierInfo } from '../api'
+import { api, EXPORT_SORT_DEFAULT, NAME_FORMAT_DEFAULT, type ExportSort, type ExportSpot, type Issue, type NameFormat, type Pin, type SortHow, type Tier, type TierInfo } from '../api'
 import { useCtx } from '../ctx'
 import { cx, eur0, eur1 } from '../lib'
 import { Badge, Button, NumInput, Section, Select } from '../ui'
@@ -91,9 +91,9 @@ const SORT_LABEL: Record<SortHow, string> = { equipe: 'Par équipe', prix: 'Prix
 
 function useSortCfg(): [ExportSort, (f: (c: ExportSort) => void) => void] {
   const { doc, update } = useCtx()
-  const cfg: ExportSort = { ...EXPORT_SORT_DEFAULT, ...doc.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...doc.export_sort?.sort } }
+  const cfg: ExportSort = { ...EXPORT_SORT_DEFAULT, ...doc.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...doc.export_sort?.sort }, pins: { ...doc.export_sort?.pins } }
   const set = (f: (c: ExportSort) => void) => update(d => {
-    const c: ExportSort = { ...EXPORT_SORT_DEFAULT, ...d.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...d.export_sort?.sort }, order: [...(d.export_sort?.order ?? EXPORT_SORT_DEFAULT.order)], overrides: { ...d.export_sort?.overrides } }
+    const c: ExportSort = { ...EXPORT_SORT_DEFAULT, ...d.export_sort, sort: { ...EXPORT_SORT_DEFAULT.sort, ...d.export_sort?.sort }, order: [...(d.export_sort?.order ?? EXPORT_SORT_DEFAULT.order)], overrides: { ...d.export_sort?.overrides }, pins: { ...d.export_sort?.pins } }
     f(c)
     d.export_sort = c
   })
@@ -102,8 +102,9 @@ function useSortCfg(): [ExportSort, (f: (c: ExportSort) => void) => void] {
 
 function SortSection({ tiers, spots }: { tiers: TierInfo[]; spots: ExportSpot[] }) {
   const [cfg, set] = useSortCfg()
-  const changed = JSON.stringify({ ...cfg, overrides: {} }) !== JSON.stringify({ ...EXPORT_SORT_DEFAULT })
+  const changed = JSON.stringify({ ...cfg, overrides: {}, pins: {} }) !== JSON.stringify({ ...EXPORT_SORT_DEFAULT })
   const nOv = Object.keys(cfg.overrides).length
+  const nPin = Object.keys(cfg.pins).length
   /** Règle le nombre de spots par tour pour que toutes les catégories (hors finale) finissent ensemble, sur des tours d'environ 10 spots. */
   const spread = () => set(c => {
     const live = tiers.filter(t => t.pace > 0 && t.n > 0)
@@ -124,14 +125,16 @@ function SortSection({ tiers, spots }: { tiers: TierInfo[]; spots: ExportSpot[] 
   }
   return (
     <Section title="Ordre de passage" hint="Dans quel ordre les spots sont collés dans Whatnot (le dernier de la liste passe en dernier). Les catégories sont classées automatiquement; déplace-les avec les flèches, change le tri de chacune, ou corrige un spot dans l'aperçu plus bas."
-      right={(changed || nOv > 0) ? <Button variant="quiet" onClick={() => set(c => { Object.assign(c, JSON.parse(JSON.stringify(EXPORT_SORT_DEFAULT))) })}>Ordre conseillé</Button> : undefined}>
+      right={(changed || nOv > 0 || nPin > 0) ? <Button variant="quiet" onClick={() => set(c => { Object.assign(c, JSON.parse(JSON.stringify(EXPORT_SORT_DEFAULT))) })}>Ordre conseillé</Button> : undefined}>
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
         <span className="flex items-center gap-2">Ordre <Select label="Mode de tri" value={cfg.mode} className="w-72"
           options={[{ value: 'rythme', label: 'Rythme: catégories mélangées (conseillé)' }, { value: 'tiers', label: 'Par blocs: une catégorie après l\'autre' }, { value: 'prix', label: 'Prix croissant, sans catégories' }]} onChange={v => set(c => { c.mode = v })} /></span>
         {cfg.mode === 'rythme' && <Button variant="secondary" onClick={spread}>Étaler (tout finit ensemble)</Button>}
         {cfg.mode !== 'prix' && <span className="flex items-center gap-2">Spot équipe <Select label="Place du spot équipe" value={cfg.team_spot} className="w-72"
           options={[{ value: 'fin', label: 'À la fin du bloc de son équipe' }, { value: 'debut', label: 'Au début du bloc de son équipe' }, { value: 'part', label: 'Catégorie à part' }]} onChange={v => set(c => { c.team_spot = v })} /></span>}
-        {nOv > 0 && <span className="text-ink-soft">{nOv} spot{nOv > 1 ? 's' : ''} corrigé{nOv > 1 ? 's' : ''} à la main</span>}
+        {nOv > 0 && <span className="text-ink-soft">{nOv} spot{nOv > 1 ? 's' : ''} changé{nOv > 1 ? 's' : ''} de catégorie</span>}
+        {nPin > 0 && <span className="flex items-center gap-2 text-ink-soft">{nPin} spot{nPin > 1 ? 's' : ''} placé{nPin > 1 ? 's' : ''} en premier ou en dernier
+          <Button variant="quiet" onClick={() => set(c => { c.pins = {} })}>Retirer</Button></span>}
       </div>
       {cfg.mode !== 'prix' && (
         <ol className="grid gap-1.5">
@@ -177,7 +180,7 @@ export default function ExportTab() {
   const [cfg, setCfg] = useSortCfg()
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5 *:min-w-0">
       <Section title="Fichier pour Whatnot"
         hint="Trois colonnes (nom du spot, prix, description), prêtes à coller dans le tableur de spots personnalisés. Ils sont classés dans l'ordre de passage choisi juste en dessous."
         right={errors.length === 0
@@ -207,21 +210,22 @@ export default function ExportTab() {
 
       <NameFormatSection spots={spots} />
 
-      <Section title="Aperçu" hint="Ce qui sera collé dans Whatnot, dans cet ordre. Tu peux changer la catégorie d'un spot avec le menu de sa ligne (en bleu quand tu l'as corrigée).">
+      <Section title="Aperçu" hint="Ce qui sera collé dans Whatnot, dans cet ordre. Sur chaque ligne: change la catégorie du spot, ou fais-le passer en premier ou en dernier de sa catégorie, même si le tri le mettait ailleurs (en bleu quand tu l'as changé). Plusieurs spots en dernier gardent entre eux le tri de la catégorie.">
         <div className="max-h-[60vh] overflow-auto">
-          <table className="w-full min-w-[640px] border-separate border-spacing-0 text-[13px]">
+          <table className="w-full min-w-[760px] border-separate border-spacing-0 text-[13px]">
             <thead><tr className="text-left text-xs text-ink-soft">
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">#</th>
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">Spot</th>
               <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 text-right font-normal">Prix</th>
               {cfg.mode !== 'prix' && <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">Catégorie</th>}
+              <th className="sticky top-0 border-b border-line bg-surface py-2 pr-2 font-normal">{cfg.mode === 'prix' ? 'Place' : 'Place dans la catégorie'}</th>
               <th className="sticky top-0 border-b border-line bg-surface py-2 pl-3 font-normal">Description</th>
             </tr></thead>
             <tbody>
               {spots.map((s, i) => (
                 <Fragment key={`${s.kind}-${s.key}`}>
                 {cfg.mode === 'tiers' && (i === 0 || spots[i - 1].tier !== s.tier) && (
-                  <tr><td colSpan={5} className="border-b border-line bg-tint px-2 py-1 text-xs font-bold uppercase tracking-wide text-ink-soft">{TIER_LABEL[s.tier]} · {spots.filter(x => x.tier === s.tier).length}</td></tr>
+                  <tr><td colSpan={6} className="border-b border-line bg-tint px-2 py-1 text-xs font-bold uppercase tracking-wide text-ink-soft">{TIER_LABEL[s.tier]} · {spots.filter(x => x.tier === s.tier).length}</td></tr>
                 )}
                 <tr className="align-top">
                   <td className="num border-b border-line py-1.5 pr-2 text-ink-soft"><span style={{ background: TIER_COLOR[s.tier] }} className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm align-middle" aria-hidden />{i + 1}</td>
@@ -237,6 +241,11 @@ export default function ExportTab() {
                         onChange={v => setCfg(c => { if (v === s.tier_auto) delete c.overrides[s.ov_key]; else c.overrides[s.ov_key] = v })} />
                     </td>
                   )}
+                  <td className="border-b border-line py-1 pr-2">
+                    <Select label={`Place de ${s.name}`} value={s.pin ?? 'tri'} className={cx('h-8 w-32 text-xs', s.pin && 'border-accent bg-accent-fill')}
+                      options={[{ value: 'tri', label: 'Selon le tri' }, { value: 'debut', label: 'En premier' }, { value: 'fin', label: 'En dernier' }]}
+                      onChange={v => setCfg(c => { if (v === 'tri') delete c.pins[s.ov_key]; else c.pins[s.ov_key] = v as Pin })} />
+                  </td>
                   <td className="max-w-xs truncate border-b border-line py-1.5 pl-3 text-ink-soft" title={s.description}>{s.description}</td>
                 </tr>
                 </Fragment>

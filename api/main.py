@@ -11,7 +11,7 @@ import re
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from core.compute import EXPORT_SORT_DEFAULT, NAME_FORMAT_DEFAULT, SORT_CHOICES, SPOTS, TIERS, TYPES, Engine
+from core.compute import EXPORT_SORT_DEFAULT, NAME_FORMAT_DEFAULT, PINS, SORT_CHOICES, SPOTS, TIERS, TYPES, Engine
 from core.export import build_spots, check, tier_summary, to_csv
 from core.registry import Registry
 
@@ -105,6 +105,15 @@ class ExportSort(BaseModel):
     rc_min: float = Field(default=EXPORT_SORT_DEFAULT['rc_min'], ge=0, le=100000)
     team_spot: Literal['fin', 'debut', 'part'] = EXPORT_SORT_DEFAULT['team_spot']
     overrides: dict[str, str] = Field(default={}, max_length=700)
+    pins: dict[str, str] = Field(default={}, max_length=700)
+
+    @field_validator('pins')
+    @classmethod
+    def _pins(cls, v):
+        for k, p in v.items():
+            if not re.fullmatch(r'[jeg]:.{1,80}', k) or p not in PINS:
+                raise ValueError(f'place dans la catégorie invalide: {k}={p}')
+        return v
 
     @field_validator('order')
     @classmethod

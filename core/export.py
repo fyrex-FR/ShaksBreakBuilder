@@ -2,7 +2,7 @@
 import csv
 import io
 
-from .compute import DESC_MAX, NAME_MAX, TIER_LABELS, TIERS
+from .compute import DESC_MAX, NAME_MAX, PINS, TIER_LABELS, TIERS
 
 
 def player_tier(r: dict, cfg: dict) -> str:
@@ -47,21 +47,25 @@ def build_spots(view: dict) -> list[dict]:
         forced = cfg['overrides'].get(sp['ov_key'])
         sp['tier'] = forced if forced in TIERS and (forced != 'equipe' or cfg['team_spot'] == 'part') else sp['tier_auto']
         sp['tier_forced'] = sp['tier'] != sp['tier_auto']
+        pin = (cfg.get('pins') or {}).get(sp['ov_key'])
+        sp['pin'] = pin if pin in PINS else None
+    pin_rank = lambda sp: {'debut': 0, 'fin': 2}.get(sp['pin'], 1)      # « en premier / en dernier de sa catégorie » passe avant le tri choisi
     if cfg['mode'] == 'prix':
-        spots.sort(key=lambda s: (s['rank'], s['name']))
+        spots.sort(key=lambda s: (pin_rank(s), s['rank'], s['name']))
         return spots
     team_edge = -1 if cfg['team_spot'] == 'debut' else 1
 
     def key(sp):
         how = cfg['sort'].get(sp['tier'], 'prix')
+        p = pin_rank(sp)
         if how == 'equipe':
             own = 0 if sp['kind'] == 'joueur' else team_edge        # le spot équipe ferme (ou ouvre) le bloc de son équipe
-            return (sp['team'] or '\uffff', own, sp['rank'], sp['name'])
+            return (p, sp['team'] or '\uffff', own, sp['rank'], sp['name'])
         if how == 'prix_desc':
-            return ('', 0, -sp['rank'], sp['name'])
+            return (p, '', 0, -sp['rank'], sp['name'])
         if how == 'alpha':
-            return ('', 0, 0, sp['name'])
-        return ('', 0, sp['rank'], sp['name'])
+            return (p, '', 0, 0, sp['name'])
+        return (p, '', 0, sp['rank'], sp['name'])
 
     by_tier = {t: sorted((sp for sp in spots if sp['tier'] == t), key=key) for t in cfg['order']}
     out = []
