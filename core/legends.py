@@ -16,6 +16,9 @@ LEGENDS_EXTRA = [
     'Rudy Tomjanovich', 'Mark Price', 'Charles Oakley', 'Mike Miller', 'Shawn Kemp', 'Larry Hughes', 'Juwan Howard',
     'Nate McMillan', 'Richard Jefferson', 'Mo Williams', 'Ricky Davis', 'J.J. Barea', 'Ty Lawson', "Jermaine O'Neal", 'Norm Nixon',
     'Kenyon Martin Sr.', 'Evan Turner', 'Nene', 'Spencer Hawes', 'Doug Christie', 'Derrick Rose', 'Penny Hardaway',
+    # retraités signataires de Hoops 2026-27 (autos sans carte de base), vus le 2026-12-10
+    'Joakim Noah', 'Luol Deng', 'Bill Cartwright', 'David West', 'Jason Richardson', 'JJ Redick', 'Nick Van Exel', 'Rudy Gay',
+    'Mario Chalmers', 'Jeremy Lin', 'Brent Barry', 'Channing Frye', 'Boris Diaw',
 ]
 
 

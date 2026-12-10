@@ -439,6 +439,10 @@ def test_legends_use_exact_keys():
     assert p['garypayton']['legende'] and not p['garypaytonii']['legende']      # le fils n'est pas la légende
     assert p['michaeljordan']['legende'] and p['dwighthoward']['legende'] and p['jalenrose']['legende']
     assert not p['lebronjames']['legende'] and not p['cooperflagg']['legende']
+    from core.legends import legend_keys
+    lk = legend_keys()
+    assert {'joakimnoah', 'jjredick', 'nickvanexel', 'jeremylin', 'borisdiaw', 'brentbarry'} <= lk       # retraités Hoops 26/27
+    assert 'garypaytonii' not in lk and 'brentbarry' in lk and 'jalenwilliams' not in lk
 
 
 def test_export_rythme_default_mixes_categories_and_ends_with_stars(eng):
